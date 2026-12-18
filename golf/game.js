@@ -1,0 +1,1251 @@
+'use strict';
+// ひだまりゴルフ：上から見たコースを 9 ホール回るゴルフゲーム。
+(function () {
+  const canvas = document.getElementById('screen');
+  const ctx = canvas.getContext('2d');
+  const field = document.getElementById('field');
+  const overlay = document.getElementById('overlay');
+  const $ = (id) => document.getElementById(id);
+  const $hole = $('hole'), $par = $('par'), $strokes = $('strokes'), $total = $('total');
+  const $clubName = $('clubName'), $clubDist = $('clubDist');
+  const $shot = $('shot'), $sound = $('sound');
+
+  // ---- 設定 ----
+  const PX = 3;           // コース画像の 1 ヤードあたりのピクセル数
+  const G = 30;           // 重力（ヤード/秒²）
+  const WIND_K = 0.85;    // 風 1m/s あたりの横向きの加速度（ヤード/秒²）
+  const CURVE_K = 200;    // インパクトのずれ → 曲がり（ヤード/秒²）
+  const JUST = 0.025;     // インパクトがこの範囲なら「ジャスト」
+  const CLUBS = [
+    { id: '1W', name: 'ドライバー', carry: 230, loft: 13, keep: 0.42, curve: 1.25 },
+    { id: '3W', name: '3番ウッド', carry: 210, loft: 15, keep: 0.36, curve: 1.15 },
+    { id: '5I', name: '5番アイアン', carry: 180, loft: 20, keep: 0.28, curve: 1.05 },
+    { id: '7I', name: '7番アイアン', carry: 155, loft: 27, keep: 0.2, curve: 1 },
+    { id: '9I', name: '9番アイアン', carry: 130, loft: 35, keep: 0.14, curve: 0.9 },
+    { id: 'PW', name: 'ピッチング', carry: 105, loft: 43, keep: 0.1, curve: 0.8 },
+    { id: 'SW', name: 'サンド', carry: 80, loft: 53, keep: 0.06, curve: 0.7 },
+    { id: 'PT', name: 'パター', carry: 0, loft: 0, putter: true },
+  ];
+  const PT = CLUBS.length - 1;
+  // 地面の種類
+  const OB = 0, ROUGH = 1, FAIRWAY = 2, TEE = 3, GREEN = 4, BUNKER = 5, WATER = 6;
+  const LIE = [
+    { name: 'OB', shot: 30, putt: 30, rest: 0.2, err: 1 },
+    { name: 'ラフ', shot: 70, putt: 30, rest: 0.12, err: 1.4 },
+    { name: 'フェアウェイ', shot: 28, putt: 10, rest: 0.28, err: 1 },
+    { name: 'ティー', shot: 28, putt: 10, rest: 0.28, err: 1 },
+    { name: 'グリーン', shot: 9, putt: 4.2, rest: 0.22, err: 1 },
+    { name: 'バンカー', shot: 400, putt: 400, rest: 0, err: 1.6 },
+    { name: '池', shot: 999, putt: 999, rest: 0, err: 1 },
+  ];
+  const SWINGS = {
+    easy: { name: 'かんたん（2回押し）' },
+    normal: { name: 'ふつう（3回押し）' },
+  };
+  const WINDS = {
+    none: { name: 'なし', min: 0, max: 0 },
+    normal: { name: 'ふつう', min: 0, max: 4 },
+    strong: { name: 'つよい', min: 2, max: 8 },
+  };
+
+  // ---- コース（ヤード単位。ティーが (0,0)、画面の上（y が負）へ進む） ----
+  //   pts: コースの中心線（最後がグリーンの中心）  fw: フェアウェイの幅  fwStart: フェアウェイが始まる距離
+  //   green: グリーンの半径  slope: グリーンの傾き（ボールが転がる向きの加速度）
+  //   bunkers: [x,y,半径]  water: [x,y,横半径,縦半径]  trees: [x,y,半径]
+  const COURSE = [
+    { par: 4, pts: [[0, 0], [0, -120], [5, -240], [25, -355]], fw: 42, green: 15, slope: [0.35, 0.2],
+      bunkers: [[-26, -232, 10], [31, -252, 9], [-14, -372, 8], [42, -345, 7]],
+      trees: [[36, -150, 7], [-38, -180, 8], [-32, -300, 7], [44, -300, 8]] },
+    { par: 3, pts: [[0, 0], [0, -75], [8, -155]], fw: 30, fwStart: 118, green: 13, slope: [-0.45, 0.3],
+      water: [[2, -82, 40, 24]], bunkers: [[-17, -166, 7], [23, -150, 6]],
+      trees: [[-35, -40, 8], [34, -120, 7]] },
+    { par: 5, pts: [[0, 0], [0, -150], [-10, -270], [-90, -390], [-150, -490]], fw: 40, green: 16, slope: [0.3, -0.45],
+      water: [[-92, -447, 18, 12]], bunkers: [[26, -282, 11], [-128, -512, 7], [-168, -472, 7], [-40, -258, 8]],
+      trees: [[-55, -290, 9], [-70, -310, 8], [-46, -326, 8], [-30, -100, 8], [32, -170, 8]] },
+    { par: 4, pts: [[0, 0], [5, -140], [15, -240], [100, -350]], fw: 38, green: 14, slope: [-0.3, -0.4],
+      water: [[54, -212, 24, 44]], bunkers: [[-22, -252, 10], [84, -372, 8], [121, -337, 7]],
+      trees: [[-30, -120, 8], [-40, -300, 9], [50, -300, 7]] },
+    { par: 3, pts: [[0, 0], [-5, -90], [-15, -185]], fw: 30, fwStart: 130, green: 14, slope: [0.55, 0],
+      bunkers: [[-36, -186, 8], [6, -196, 8], [-18, -208, 7], [1, -168, 5]],
+      trees: [[26, -100, 9], [-40, -80, 9], [-46, -150, 8]] },
+    { par: 4, pts: [[0, 0], [0, -150], [-10, -330]], fw: 44, green: 13, slope: [0, 0.5],
+      water: [[-6, -275, 56, 6]], bunkers: [[-30, -200, 9], [20, -215, 9], [-6, -352, 8]],
+      trees: [[32, -90, 8], [-34, -60, 8], [30, -300, 8]] },
+    { par: 5, pts: [[0, 0], [30, -180], [-25, -360], [0, -525]], fw: 40, green: 15, slope: [-0.4, 0.35],
+      water: [[-34, -228, 20, 30]], bunkers: [[50, -340, 10], [-42, -402, 9], [23, -540, 8], [-20, -522, 7]],
+      trees: [[60, -150, 8], [30, -300, 8], [-50, -300, 8], [26, -440, 8]] },
+    { par: 4, pts: [[0, 0], [-20, -200], [-15, -300], [5, -415]], fw: 36, green: 14, slope: [0.25, 0.5],
+      bunkers: [[-46, -230, 10], [6, -240, 10], [25, -420, 8], [-14, -431, 7]],
+      trees: [[22, -120, 8], [-50, -130, 8], [30, -320, 8], [-42, -330, 8]] },
+    { par: 4, pts: [[0, 0], [0, -230], [-30, -310], [-45, -390]], fw: 42, green: 15, slope: [0.45, 0.35],
+      water: [[-14, -357, 20, 14]], bunkers: [[-70, -396, 8], [-32, -411, 7], [26, -236, 10], [-26, -224, 9]],
+      trees: [[30, -150, 9], [-35, -100, 8], [-70, -330, 8]] },
+  ];
+  const HOLES = COURSE.length;
+  const PAR_TOTAL = COURSE.reduce((a, h) => a + h.par, 0);
+
+  // ---- 保存 ----
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('golf.' + k); return v === null ? d : v; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('golf.' + k, String(v)); } catch (e) { /* 保存できなくても遊べる */ } },
+    del(k) { try { localStorage.removeItem('golf.' + k); } catch (e) { /* なにもしない */ } },
+  };
+  const opts = { swing: 'normal', wind: 'normal' };
+  for (const [k, table] of [['swing', SWINGS], ['wind', WINDS]]) {
+    const v = store.get(k, opts[k]);
+    if (table[v]) opts[k] = v;
+  }
+  const bestKey = () => `best.${opts.swing}.${opts.wind}`;
+  const getBest = () => { const v = parseInt(store.get(bestKey(), ''), 10); return v > 0 ? v : 0; };
+  function loadSave() {
+    try {
+      const s = JSON.parse(store.get('save', 'null'));
+      if (s && Array.isArray(s.scores) && s.scores.length > 0 && s.scores.length < HOLES && SWINGS[s.swing] && WINDS[s.wind]) return s;
+    } catch (e) { /* こわれていたら無視 */ }
+    return null;
+  }
+
+  // ---- 音 ----
+  let muted = store.get('muted', '0') === '1';
+  let ac = null;
+  function audio() {
+    if (muted) return null;
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { ac = new AC(); } catch (e) { return null; }
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function tone(freq, dur, type = 'square', vol = 0.08, slide = 0, delay = 0) {
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + delay;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(dur, vol = 0.1, freq = 1200, delay = 0, q = 0.8) {
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + delay;
+    const len = Math.max(1, Math.floor(a.sampleRate * dur));
+    const buf = a.createBuffer(1, len, a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = a.createBufferSource(); src.buffer = buf;
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = a.createGain(); g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(a.destination); src.start(t);
+  }
+  const sfx = {
+    tick() { tone(880, 0.03, 'square', 0.03); },
+    hit(p) { noise(0.12, 0.25, 2500, 0, 1.5); tone(1400 + p * 400, 0.05, 'triangle', 0.08); },
+    putt() { tone(700, 0.05, 'triangle', 0.08); },
+    just() { tone(1320, 0.08, 'triangle', 0.07, 0, 0.02); tone(1760, 0.1, 'triangle', 0.06, 0, 0.08); },
+    land(v) { noise(0.08, Math.min(0.25, 0.05 + v * 0.004), 300); },
+    sand() { noise(0.25, 0.2, 900, 0, 0.5); },
+    tree() { noise(0.18, 0.18, 1800, 0, 0.6); tone(200, 0.08, 'square', 0.04); },
+    water() { noise(0.5, 0.3, 500, 0, 0.6); tone(300, 0.3, 'sine', 0.06, -150); },
+    ob() { tone(330, 0.2, 'square', 0.06); tone(220, 0.35, 'square', 0.06, 0, 0.18); },
+    cup() { tone(1200, 0.06, 'triangle', 0.1); [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.14, 'square', 0.06, 0, 0.25 + i * 0.1)); },
+    cheer() { for (let i = 0; i < 6; i++) noise(0.25, 0.08, 1500 + Math.random() * 1500, 0.6 + i * 0.12, 2); },
+    sad() { tone(392, 0.2, 'triangle', 0.06); tone(330, 0.3, 'triangle', 0.06, 0, 0.2); },
+  };
+  function updateSoundBtn() { $sound.classList.toggle('off', muted); }
+  $sound.addEventListener('click', () => {
+    muted = !muted; store.set('muted', muted ? '1' : '0'); updateSoundBtn();
+    if (!muted) sfx.putt();
+  });
+  updateSoundBtn();
+
+  // ---- 乱数・小物 ----
+  const rnd = Math.random;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) / 2; // だいたい -1〜1
+  const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+  const yd = (v) => `${Math.round(v)}y`;
+
+  // ---- ホールの準備 ----
+  let H = null; // いまのホール
+  function prepHole(i) {
+    const def = COURSE[i];
+    const h = { idx: i, par: def.par, seed: i * 1.7 + 0.3 };
+    h.pts = def.pts.map(([x, y]) => ({ x, y }));
+    h.segs = []; let s = 0;
+    for (let k = 0; k < h.pts.length - 1; k++) {
+      const a = h.pts[k], b = h.pts[k + 1], len = dist(a.x, a.y, b.x, b.y);
+      h.segs.push({ ax: a.x, ay: a.y, dx: (b.x - a.x) / len, dy: (b.y - a.y) / len, len, s0: s });
+      s += len;
+    }
+    h.total = s;
+    h.fw = def.fw / 2;
+    h.fwStart = def.fwStart != null ? def.fwStart : 28;
+    h.rw = 30;
+    h.tee = h.pts[0];
+    h.gc = h.pts[h.pts.length - 1];
+    h.gr = def.green;
+    h.slope = { x: def.slope[0], y: def.slope[1] };
+    h.bunkers = (def.bunkers || []).map(([x, y, r], k) => ({ x, y, r, k: k * 2.1 + i }));
+    h.water = (def.water || []).map(([x, y, rx, ry], k) => ({ x, y, rx, ry, k: k * 1.3 + i }));
+    h.trees = (def.trees || []).map(([x, y, r]) => ({ x, y, r, h: r * 2.2 }));
+    const sd = h.segs[0];
+    h.teeDir = { x: sd.dx, y: sd.dy };
+    // 範囲
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of h.pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const m = h.fw + h.rw * 1.3 + 50;
+    h.bounds = { x0: Math.floor(x0 - m), y0: Math.floor(y0 - m), x1: Math.ceil(x1 + m), y1: Math.ceil(y1 + m) };
+    h.view = { x0: x0 - h.fw - 20, y0: y0 - h.gr - 15, x1: x1 + h.fw + 20, y1: y1 + 15 };
+    // ピンの位置は毎回少し変わる
+    for (let t = 0; t < 40; t++) {
+      const a = rnd() * Math.PI * 2, r = h.gr * 0.55 * Math.sqrt(rnd());
+      const px = h.gc.x + Math.cos(a) * r, py = h.gc.y + Math.sin(a) * r;
+      if (terrainAt(h, px, py) === GREEN && terrainAt(h, px, py + 3) === GREEN) { h.pin = { x: px, y: py }; break; }
+    }
+    if (!h.pin) h.pin = { x: h.gc.x, y: h.gc.y };
+    renderCourse(h);
+    return h;
+  }
+
+  // 中心線までの距離 d と、中心線にそった距離 s
+  const PI = { d: 0, s: 0 };
+  function pathInfo(h, x, y) {
+    let bd = Infinity, bs = 0;
+    for (const g of h.segs) {
+      let t = (x - g.ax) * g.dx + (y - g.ay) * g.dy;
+      t = clamp(t, 0, g.len);
+      const d = Math.hypot(x - (g.ax + g.dx * t), y - (g.ay + g.dy * t));
+      if (d < bd) { bd = d; bs = g.s0 + t; }
+    }
+    PI.d = bd; PI.s = bs;
+    return PI;
+  }
+  const fwHalf = (h, s) => h.fw * (1 + 0.13 * Math.sin(s * 0.043 + h.seed) + 0.07 * Math.sin(s * 0.11 + h.seed * 2));
+  const roughEdge = (h, s) => fwHalf(h, s) + h.rw * (1 + 0.18 * Math.sin(s * 0.06 + h.seed * 3));
+  // 描画用の細かい情報
+  const TI = { s: 0, d: 0, e: 0, g: 0 };
+  function terrainAt(h, x, y) {
+    for (const w of h.water) {
+      const dx = (x - w.x) / w.rx, dy = (y - w.y) / w.ry;
+      if (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2) continue;
+      const e = dx * dx + dy * dy;
+      const lim = 1 + 0.08 * Math.sin(Math.atan2(dy, dx) * 3 + w.k);
+      if (e < lim) { TI.e = e / lim; return WATER; }
+    }
+    for (const b of h.bunkers) {
+      const dx = x - b.x, dy = y - b.y;
+      if (Math.abs(dx) > b.r * 1.25 || Math.abs(dy) > b.r * 1.25) continue;
+      const a = Math.atan2(dy, dx);
+      const lim = b.r * (1 + 0.14 * Math.sin(a * 3 + b.k) + 0.06 * Math.sin(a * 5 + b.k * 2));
+      const d = Math.hypot(dx, dy);
+      if (d < lim) { TI.e = d / lim; return BUNKER; }
+    }
+    const gd = dist(x, y, h.gc.x, h.gc.y);
+    if (gd < h.gr * 1.15) {
+      const lim = h.gr * (1 + 0.08 * Math.sin(Math.atan2(y - h.gc.y, x - h.gc.x) * 2 + h.seed));
+      if (gd < lim) { TI.g = gd / lim; return GREEN; }
+    }
+    // ティーグラウンド（ティーの向きにそった長方形）
+    const tx = x - h.tee.x, ty = y - h.tee.y;
+    const u = tx * h.teeDir.x + ty * h.teeDir.y, v = -tx * h.teeDir.y + ty * h.teeDir.x;
+    if (u > -7 && u < 5 && Math.abs(v) < 5) return TEE;
+    const p = pathInfo(h, x, y);
+    TI.s = p.s; TI.d = p.d;
+    const hw = fwHalf(h, p.s);
+    if (p.s >= h.fwStart && p.s < h.total - h.gr * 0.5 && p.d < hw) return FAIRWAY;
+    if (p.d < roughEdge(h, p.s) || gd < h.gr + 18) return ROUGH;
+    return OB;
+  }
+
+  // コースの絵を 1 枚の画像に描いておく
+  const COLORS = {
+    ob: [36, 82, 44], rough: [76, 142, 58], cut: [88, 156, 64],
+    fwA: [108, 182, 74], fwB: [99, 172, 68], tee: [112, 188, 80],
+    grA: [130, 210, 96], grB: [124, 204, 90], fringe: [104, 182, 76],
+    sand: [236, 218, 160], sandEdge: [214, 192, 128], water: [52, 126, 204], waterEdge: [96, 166, 224],
+  };
+  function hash(x, y) { let n = x * 374761393 + y * 668265263; n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) & 255) / 255; }
+  function renderCourse(h) {
+    const b = h.bounds;
+    const w = (b.x1 - b.x0) * PX, ht = (b.y1 - b.y0) * PX;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = ht;
+    const c = cv.getContext('2d');
+    const img = c.createImageData(w, ht);
+    const data = img.data;
+    for (let py = 0; py < ht; py++) {
+      const wy = b.y0 + (py + 0.5) / PX;
+      for (let px = 0; px < w; px++) {
+        const wx = b.x0 + (px + 0.5) / PX;
+        const t = terrainAt(h, wx, wy);
+        let col, n = hash(px, py), amp = 8;
+        switch (t) {
+          case WATER: col = TI.e > 0.82 ? COLORS.waterEdge : COLORS.water; amp = 5;
+            if (((px + py * 3) % 23) === 0 && n > 0.6) col = COLORS.waterEdge; break;
+          case BUNKER: col = TI.e > 0.86 ? COLORS.sandEdge : COLORS.sand; amp = 14; break;
+          case GREEN: col = TI.g > 0.92 ? COLORS.fringe : ((Math.floor((wx + wy) / 3) & 1) ? COLORS.grA : COLORS.grB); amp = 4; break;
+          case TEE: col = COLORS.tee; amp = 5; break;
+          case FAIRWAY: col = (Math.floor(TI.s / 9) & 1) ? COLORS.fwA : COLORS.fwB; amp = 6; break;
+          case ROUGH: col = TI.d < fwHalf(h, TI.s) + 2.5 && TI.s >= h.fwStart ? COLORS.cut : COLORS.rough; amp = 12; break;
+          default: col = COLORS.ob; amp = 14;
+        }
+        const k = (n - 0.5) * amp;
+        const o = (py * w + px) * 4;
+        data[o] = col[0] + k; data[o + 1] = col[1] + k; data[o + 2] = col[2] + k * 0.6; data[o + 3] = 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+    // 木（コースの中の木と、OB の森）
+    const trees = h.trees.map((t) => ({ ...t, dark: false }));
+    const rs = (a) => { const v = Math.sin(a * 91.7 + h.seed * 13.1) * 43758.5; return v - Math.floor(v); };
+    let k = 0;
+    for (let y = b.y0; y < b.y1; y += 8) {
+      for (let x = b.x0; x < b.x1; x += 8) {
+        k++;
+        const tx = x + rs(k) * 7, ty = y + rs(k + 0.5) * 7;
+        if (terrainAt(h, tx, ty) !== OB) continue;
+        const p = pathInfo(h, tx, ty);
+        const edge = roughEdge(h, p.s);
+        if (p.d < edge + 4) continue;
+        if (p.d > edge + 60 && rs(k + 0.3) < 0.6) continue;
+        if (rs(k + 0.7) < 0.25) continue;
+        trees.push({ x: tx, y: ty, r: 4.5 + rs(k + 0.9) * 3.5, dark: true });
+      }
+    }
+    trees.sort((a, bb) => a.y - bb.y);
+    const X = (v) => (v - b.x0) * PX, Y = (v) => (v - b.y0) * PX;
+    for (const t of trees) {
+      c.fillStyle = 'rgba(0,0,0,0.28)';
+      c.beginPath(); c.ellipse(X(t.x + t.r * 0.35), Y(t.y + t.r * 0.35), t.r * PX, t.r * PX * 0.8, 0, 0, Math.PI * 2); c.fill();
+    }
+    for (const t of trees) {
+      const r = t.r * PX;
+      c.fillStyle = t.dark ? '#1c4a22' : '#21602a';
+      c.beginPath(); c.arc(X(t.x), Y(t.y), r, 0, Math.PI * 2); c.fill();
+      c.fillStyle = t.dark ? '#2a6430' : '#33803a';
+      c.beginPath(); c.arc(X(t.x) - r * 0.2, Y(t.y) - r * 0.22, r * 0.72, 0, Math.PI * 2); c.fill();
+      c.fillStyle = t.dark ? '#3a7a3c' : '#4a9a48';
+      c.beginPath(); c.arc(X(t.x) - r * 0.36, Y(t.y) - r * 0.4, r * 0.34, 0, Math.PI * 2); c.fill();
+    }
+    // ティーマーカー
+    const tl = { x: h.tee.x - h.teeDir.y * 4, y: h.tee.y + h.teeDir.x * 4 }, tr = { x: h.tee.x + h.teeDir.y * 4, y: h.tee.y - h.teeDir.x * 4 };
+    for (const m of [tl, tr]) {
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(X(m.x), Y(m.y), PX * 0.9, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#d03030'; c.beginPath(); c.arc(X(m.x), Y(m.y), PX * 0.55, 0, Math.PI * 2); c.fill();
+    }
+    h.img = cv;
+  }
+
+  // ---- ゲームの状態 ----
+  let state = 'title';   // title / intro / aim / swing / fly / msg / holed / card / over
+  let holeIdx = 0, scores = [], strokes = 0;
+  let wind = { x: 0, y: 0, v: 0, a: 0 };
+  let ball = null;       // {x,y,z,vx,vy,vz,...}
+  let shotFrom = null;   // 打つ前の位置（OB のとき戻る）
+  let lie = TEE;
+  let club = 0, aim = -Math.PI / 2;
+  let swing = null;      // {phase, g, power}
+  let putMax = 20;
+  let cam = { x: 0, y: 0, s: 2 }, camT = { x: 0, y: 0, s: 2 };
+  let introT = 0, msgT = 0, msgNext = null, stopT = 0;
+  let popups = [], particles = [], trail = [];
+  let lastShot = null;   // 結果表示用
+
+  function newRound(save) {
+    if (save) { holeIdx = save.scores.length; scores = save.scores.slice(); }
+    else { holeIdx = 0; scores = []; store.del('save'); }
+    startHole();
+  }
+  function startHole() {
+    hideOverlay();
+    H = prepHole(holeIdx);
+    strokes = 0;
+    const wt = WINDS[opts.wind];
+    const v = wt.max ? Math.round(wt.min + rnd() * (wt.max - wt.min)) : 0;
+    const a = rnd() * Math.PI * 2;
+    wind = { v, a, x: Math.cos(a) * v * WIND_K, y: Math.sin(a) * v * WIND_K };
+    ball = { x: H.tee.x, y: H.tee.y, z: 0, vx: 0, vy: 0, vz: 0 };
+    lie = TEE;
+    trail = []; particles = []; popups = [];
+    state = 'intro'; introT = 0;
+    fitView(H.view, 1);
+    cam = { ...camT };
+    prepareAim();
+    updateHud();
+  }
+
+  function prepareAim() {
+    lie = terrainAt(H, ball.x, ball.y);
+    const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+    // クラブを自動で選ぶ
+    if (lie === GREEN || (d < 22 && dist(ball.x, ball.y, H.gc.x, H.gc.y) < H.gr + 4 && (lie === FAIRWAY || lie === TEE))) club = PT;
+    else {
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < PT; i++) {
+        if (i === 0 && lie !== TEE) continue;
+        const c = carryOf(i);
+        const diff = c >= d ? c - d : (d - c) * 1.2;
+        if (diff < bd) { bd = diff; best = i; }
+      }
+      club = best;
+    }
+    autoAim();
+    updateClub();
+  }
+  function lieMul(i, l) {
+    const c = CLUBS[i];
+    if (l === BUNKER) return c.id === 'SW' ? 0.85 : 0.55;
+    if (l === ROUGH) return c.id === '1W' ? 0.65 : (c.carry >= 180 ? 0.78 : 0.86);
+    if (l === TEE) return 1;
+    return c.id === '1W' ? 0.9 : 1;
+  }
+  const carryOf = (i) => CLUBS[i].carry * lieMul(i, lie);
+  function pointAlong(s) {
+    for (const g of H.segs) {
+      if (s <= g.s0 + g.len) { const t = clamp(s - g.s0, 0, g.len); return { x: g.ax + g.dx * t, y: g.ay + g.dy * t }; }
+    }
+    return { x: H.gc.x, y: H.gc.y };
+  }
+  function autoAim() {
+    const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+    let tx = H.pin.x, ty = H.pin.y;
+    if (club !== PT) {
+      const c = carryOf(club);
+      if (d > c * 1.08) {
+        // ボールからクラブの飛距離だけ先の、中心線の上をねらう
+        const p0 = pathInfo(H, ball.x, ball.y).s;
+        for (let s = p0; s <= H.total; s += 2) {
+          const p = pointAlong(s);
+          if (dist(ball.x, ball.y, p.x, p.y) >= c) { tx = p.x; ty = p.y; break; }
+        }
+      }
+    }
+    aim = Math.atan2(ty - ball.y, tx - ball.x);
+    if (club === PT) setPutMax();
+  }
+  function setPutMax() {
+    const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+    putMax = d * 1.25 <= 8 ? 8 : d * 1.25 <= 16 ? 16 : d * 1.25 <= 32 ? 32 : 50;
+  }
+  function changeClub(dir) {
+    if (state !== 'aim') return;
+    let c = club;
+    for (let n = 0; n < CLUBS.length; n++) {
+      c = (c + dir + CLUBS.length) % CLUBS.length;
+      if (!(c === 0 && lie !== TEE)) break;
+    }
+    club = c;
+    if (club === PT) setPutMax();
+    sfx.tick();
+    updateClub();
+  }
+  function updateClub() {
+    const c = CLUBS[club];
+    $clubName.textContent = c.name;
+    $clubDist.textContent = c.putter ? `最大 ${putMax}y` : `${c.id} ${yd(carryOf(club))}`;
+    const can = state === 'aim';
+    $('clubPrev').disabled = $('clubNext').disabled = $('aimL').disabled = $('aimR').disabled = !can;
+    $shot.disabled = !(state === 'aim' || state === 'swing');
+    $shot.classList.toggle('swing', state === 'swing');
+    $shot.textContent = state === 'swing' ? (swing && swing.phase === 'down' ? 'インパクト!' : 'パワー決定') : 'ショット';
+  }
+  function updateHud() {
+    $hole.textContent = `${holeIdx + 1}/${HOLES}`;
+    $par.textContent = COURSE[holeIdx].par;
+    $strokes.textContent = strokes;
+    const rel = totalRel();
+    $total.textContent = rel === 0 ? '±0' : (rel > 0 ? '+' + rel : String(rel));
+    $total.classList.toggle('under', rel < 0);
+  }
+  function totalRel() {
+    let r = 0;
+    scores.forEach((s, i) => { r += s - COURSE[i].par; });
+    return r;
+  }
+
+  // ---- スイング ----
+  function swingPress() {
+    audio();
+    if (state === 'intro') { endIntro(); return; }
+    if (state === 'aim') {
+      swing = { phase: 'up', g: 0, power: 0 };
+      state = 'swing'; sfx.tick(); updateClub(); return;
+    }
+    if (state !== 'swing') return;
+    if (swing.phase === 'up') {
+      swing.power = Math.max(0.03, swing.g);
+      if (club === PT || opts.swing === 'easy') {
+        let acc = gauss() * (club === PT ? 0.004 : 0.012);
+        if (swing.power > 1) acc += gauss() * (swing.power - 1) * 0.6;
+        shoot(swing.power, acc, false);
+      } else { swing.phase = 'down'; sfx.tick(); updateClub(); }
+    } else if (swing.phase === 'down') {
+      shoot(swing.power, swing.g, true);
+    }
+  }
+  function cancelSwing() {
+    if (state === 'swing' && swing.phase === 'up') { state = 'aim'; swing = null; updateClub(); }
+  }
+  function updateSwing(dt) {
+    if (state !== 'swing') return;
+    if (swing.phase === 'up') {
+      swing.g += dt * (club === PT ? 0.7 : 0.95);
+      if (swing.g >= 1.1) {
+        swing.g = 1.1; swing.power = 1.1;
+        if (club === PT || opts.swing === 'easy') shoot(1.1, gauss() * 0.06, false);
+        else { swing.phase = 'down'; updateClub(); }
+      }
+    } else if (swing.phase === 'down') {
+      swing.g -= dt * 1.05;
+      if (swing.g <= -0.15) shoot(swing.power, -0.15, true);
+    }
+  }
+
+  function shoot(power, acc, timed) {
+    const c = CLUBS[club];
+    strokes++;
+    shotFrom = { x: ball.x, y: ball.y };
+    trail = [];
+    let just = false;
+    if (timed) {
+      if (Math.abs(acc) <= JUST) { just = true; acc = gauss() * 0.004; }
+      else acc -= Math.sign(acc) * JUST * 0.5;
+      if (power > 1) acc *= 1 + (power - 1) * 6;
+    }
+    acc *= LIE[lie].err * (lie === BUNKER && c.id === 'SW' ? 0.75 : 1);
+    lastShot = { club, from: shotFrom, lie, just, putt: !!c.putter, acc };
+    ball.hitTree = null; ball.first = true; ball.putt = !!c.putter; ball.lipped = false; ball.waterAt = null;
+    if (c.putter) {
+      const D = power * putMax;
+      const v = Math.sqrt(2 * LIE[lie === GREEN ? GREEN : lie].putt * D);
+      ball.vx = Math.cos(aim) * v; ball.vy = Math.sin(aim) * v; ball.z = 0; ball.vz = 0;
+      ball.cx = 0; ball.cy = 0;
+      sfx.putt();
+    } else {
+      const C = c.carry * power * lieMul(club, lie);
+      const la = c.loft * Math.PI / 180;
+      const v = Math.sqrt(C * G / Math.sin(2 * la));
+      const dir = aim - acc * 0.15;           // 早いと左（フック）、遅いと右（スライス）
+      const vh = v * Math.cos(la);
+      ball.vx = Math.cos(dir) * vh; ball.vy = Math.sin(dir) * vh; ball.vz = v * Math.sin(la); ball.z = 0.01;
+      const lx = Math.sin(aim), ly = -Math.cos(aim);  // 左向き
+      const k = acc * CURVE_K * c.curve;
+      ball.cx = lx * k; ball.cy = ly * k;
+      sfx.hit(power);
+      if (lie === BUNKER) { sfx.sand(); burst(ball.x, ball.y, '#f0e0b0', 14, 8); }
+    }
+    if (just) { sfx.just(); popup('ナイスインパクト!', '#ffe066'); }
+    else if (timed && Math.abs(acc) > 0.08) popup(acc > 0 ? 'ひっかけ…' : 'すっぽぬけ…', '#ffb0a0');
+    swing = null;
+    state = 'fly'; stopT = 0;
+    updateClub(); updateHud();
+  }
+
+  // ---- ボールの動き ----
+  function stepBall(dt) {
+    const b = ball;
+    if (b.z > 0 || b.vz > 0) {
+      b.vx += (wind.x + b.cx) * dt; b.vy += (wind.y + b.cy) * dt;
+      b.vz -= G * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      // 木に当たる
+      for (const t of H.trees) {
+        if (b.hitTree === t || b.z > t.h) continue;
+        const d = dist(b.x, b.y, t.x, t.y);
+        if (d < t.r * 0.8) {
+          b.hitTree = t;
+          const nx = (b.x - t.x) / (d || 1), ny = (b.y - t.y) / (d || 1);
+          const dot = b.vx * nx + b.vy * ny;
+          b.vx = (b.vx - 2 * Math.min(0, dot) * nx) * 0.25 + nx * 3;
+          b.vy = (b.vy - 2 * Math.min(0, dot) * ny) * 0.25 + ny * 3;
+          b.vz = Math.min(b.vz, 0) * 0.3; b.cx = b.cy = 0;
+          sfx.tree(); burst(b.x, b.y, '#4aa048', 10, 6, b.z);
+          popup('木に当たった!', '#c8f0a0');
+        }
+      }
+      if (b.z <= 0) { b.z = 0; land(); }
+      return;
+    }
+    // 転がる
+    const t = terrainAt(H, b.x, b.y);
+    if (t === WATER) { inWater(); return; }
+    if (t === OB) { outOfBounds(); return; }
+    let sp = Math.hypot(b.vx, b.vy);
+    if (t === GREEN && sp > 0.02) { b.vx += H.slope.x * dt; b.vy += H.slope.y * dt; sp = Math.hypot(b.vx, b.vy); }
+    // カップ
+    const dc = dist(b.x, b.y, H.pin.x, H.pin.y);
+    if (dc < 0.25 && sp < 4) { holeOut(); return; }
+    if (dc < 0.18 && !b.lipped) {
+      b.lipped = true;
+      const a = Math.atan2(b.vy, b.vx) + (rnd() - 0.5) * 1.2;
+      sp *= 0.55; b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+      tone(500, 0.05, 'triangle', 0.06); popup('カップにけられた!', '#ffd0a0');
+    }
+    if (dc > 0.6) b.lipped = false;
+    const dec = b.putt ? LIE[t].putt : LIE[t].shot;
+    const ns = sp - dec * dt;
+    if (ns <= 0.05) { b.vx = b.vy = 0; return; }
+    b.vx *= ns / sp; b.vy *= ns / sp;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+  }
+  function land() {
+    const b = ball;
+    const t = terrainAt(H, b.x, b.y);
+    const impact = -b.vz;
+    b.cx = b.cy = 0;
+    if (dist(b.x, b.y, H.pin.x, H.pin.y) < 0.35 && t === GREEN) { holeOut(true); return; }
+    if (t === WATER) { inWater(); return; }
+    if (t === BUNKER) {
+      b.vx *= 0.04; b.vy *= 0.04; b.vz = 0;
+      if (b.first) { sfx.sand(); burst(b.x, b.y, '#f0e0b0', 12, 6); }
+      b.first = false;
+      return;
+    }
+    const keep = b.first ? CLUBS[lastShot.club].keep * (t === GREEN ? 0.5 : t === ROUGH ? 0.45 : 1) : 0.7;
+    b.vx *= keep; b.vy *= keep;
+    b.vz = impact * LIE[t].rest;
+    if (b.vz < 2.5) b.vz = 0; else b.z = 0.001;
+    if (b.first && t !== OB) burst(b.x, b.y, t === GREEN ? '#c0f0a0' : '#80c060', 5, 3);
+    sfx.land(impact);
+    b.first = false;
+  }
+  function inWater() {
+    const b = ball;
+    sfx.water(); burst(b.x, b.y, '#c0e8ff', 18, 10);
+    b.waterAt = { x: b.x, y: b.y };
+    b.vx = b.vy = b.vz = 0; b.z = 0; b.hidden = true;
+    strokes++;
+    // 入ったところから、打った場所の方へもどって池の外に落とす
+    const from = shotFrom;
+    const d = dist(b.x, b.y, from.x, from.y);
+    let drop = { x: from.x, y: from.y };
+    for (let s = 1; s < d; s += 1) {
+      const x = b.x + (from.x - b.x) * s / d, y = b.y + (from.y - b.y) * s / d;
+      const tt = terrainAt(H, x, y);
+      if (tt !== WATER && tt !== OB) {
+        const s2 = Math.min(d, s + 2);
+        drop = { x: b.x + (from.x - b.x) * s2 / d, y: b.y + (from.y - b.y) * s2 / d };
+        if (terrainAt(H, drop.x, drop.y) === WATER) drop = { x, y };
+        break;
+      }
+    }
+    showMsg('池ポチャ!', '1打罰。池の手前から打ちます', '#9fd8ff', () => { b.x = drop.x; b.y = drop.y; b.hidden = false; toAim(); });
+  }
+  function outOfBounds() {
+    const b = ball;
+    b.vx = b.vy = b.vz = 0; b.z = 0;
+    strokes++;
+    sfx.ob();
+    showMsg('OB', '1打罰。打ったところから打ち直し', '#ffffff', () => { b.x = shotFrom.x; b.y = shotFrom.y; toAim(); });
+  }
+  function holeOut(dunk) {
+    const b = ball;
+    b.vx = b.vy = b.vz = 0; b.z = 0; b.x = H.pin.x; b.y = H.pin.y; b.hidden = true;
+    sfx.cup();
+    burst(H.pin.x, H.pin.y, '#ffe066', 24, 6);
+    const rel = strokes - H.par;
+    if (rel < 0 || strokes === 1) sfx.cheer();
+    const name = scoreName(strokes, H.par);
+    state = 'holed';
+    updateHud(); updateClub();
+    setTimeout(() => finishHole(strokes, name, dunk), 1700);
+    popup(strokes === 1 ? 'ホールインワン!!' : 'カップイン!', '#ffe066', 1.6);
+  }
+  function scoreName(s, par) {
+    if (s === 1) return 'ホールインワン';
+    const r = s - par;
+    return ({ '-3': 'アルバトロス', '-2': 'イーグル', '-1': 'バーディー', '0': 'パー', '1': 'ボギー', '2': 'ダブルボギー', '3': 'トリプルボギー' })[r] || (r < 0 ? `${r}` : `+${r}`);
+  }
+  function ballStopped() {
+    const t = terrainAt(H, ball.x, ball.y);
+    const from = lastShot.from;
+    const carry = dist(from.x, from.y, ball.x, ball.y);
+    // ダブルパーで打ち切り
+    if (strokes >= H.par * 2) {
+      sfx.sad();
+      showMsg('打ち切り', `ダブルパー（${H.par * 2}打）でホールアウトします`, '#ffd0a0', () => {
+        state = 'holed'; finishHole(H.par * 2, scoreName(H.par * 2, H.par));
+      });
+      return;
+    }
+    if (lastShot.putt) {
+      const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+      popup(`あと ${d < 1 ? d.toFixed(1) : Math.round(d)}y`, '#ffffff', 0.9);
+      msgT = 0.7; state = 'msg'; msgNext = toAim; return;
+    }
+    let color = '#ffffff';
+    let text = LIE[t].name;
+    if (t === GREEN) { text = 'グリーンオン!'; color = '#c8ff9a'; }
+    else if (t === BUNKER) color = '#ffe8b0';
+    else if (t === ROUGH) color = '#d0e8b0';
+    popup(text, color, 1.1);
+    popup(`${CLUBS[lastShot.club].id}  ${yd(carry)}`, '#ffffff', 1.1, 26);
+    msgT = 1.1; state = 'msg'; msgNext = toAim;
+  }
+  function toAim() {
+    state = 'aim';
+    prepareAim();
+    updateClub(); updateHud();
+  }
+  // 大きめのメッセージ（池・OB）を出して、少し待ってから次へ
+  let bigMsg = null;
+  function showMsg(title, sub, color, next) {
+    bigMsg = { title, sub, color, t: 0 };
+    state = 'msg'; msgT = 1.8; msgNext = () => { bigMsg = null; next(); };
+    updateHud(); updateClub();
+  }
+
+  function finishHole(score, name) {
+    scores[holeIdx] = score;
+    updateHud();
+    const rel = score - H.par;
+    if (holeIdx + 1 < HOLES) store.set('save', JSON.stringify({ scores, swing: opts.swing, wind: opts.wind }));
+    else store.del('save');
+    state = 'card';
+    const good = rel < 0 || score === 1;
+    if (holeIdx + 1 >= HOLES) { showFinal(); return; }
+    showOverlay(`<h2 class="${good ? 'good' : ''}">${name}</h2>
+      <p>HOLE ${holeIdx + 1}（パー${H.par}）を ${score} 打</p>
+      ${scoreCard(holeIdx)}
+      <button class="go" data-act="next">次のホールへ ▶</button><br>
+      <button class="sub" data-act="title">タイトルへ</button>`);
+  }
+  function showFinal() {
+    const total = scores.reduce((a, b) => a + b, 0);
+    const rel = total - PAR_TOTAL;
+    const prev = getBest();
+    const isBest = !prev || total < prev;
+    if (isBest) store.set(bestKey(), total);
+    if (rel <= 0) sfx.cheer();
+    showOverlay(`<h2 class="${rel < 0 ? 'good' : ''}">ラウンド終了</h2>
+      <p class="big">${total} <span style="font-size:20px">（${rel === 0 ? '±0' : rel > 0 ? '+' + rel : rel}）</span></p>
+      <p>${rankText(rel)}</p>
+      ${scoreCard(-1)}
+      ${isBest ? '<p class="note">★ ベストスコア更新！</p>' : `<p class="bests">ベストスコア ${prev}</p>`}
+      <button class="go" data-act="start">もう一度回る</button><br>
+      <button class="sub" data-act="title">タイトルへ</button>
+      <p><a href="../index.html">← ゲーム一覧へ</a></p>`);
+  }
+  function rankText(rel) {
+    if (rel <= -4) return 'プロもびっくりのスーパーラウンド！';
+    if (rel <= 0) return 'アンダーパー！ すばらしい！';
+    if (rel <= 5) return 'シングルの腕前。ナイスラウンド！';
+    if (rel <= 12) return 'いいラウンドでした。';
+    return 'おつかれさまでした。次はもっといけるはず！';
+  }
+  function scoreCard(cur) {
+    const cls = (s, p) => { const r = s - p; return r <= -2 ? 's-eagle' : r === -1 ? 's-birdie' : r === 0 ? 's-par' : r === 1 ? 's-bogey' : 's-double'; };
+    let h1 = '<tr><th>H</th>', h2 = '<tr><th>パー</th>', h3 = '<tr><th>打数</th>';
+    let tp = 0, ts = 0;
+    for (let i = 0; i < HOLES; i++) {
+      const p = COURSE[i].par, s = scores[i];
+      tp += p;
+      h1 += `<th>${i + 1}</th>`; h2 += `<td>${p}</td>`;
+      if (s != null) { ts += s; h3 += `<td class="${cls(s, p)}${i === cur ? ' cur' : ''}">${s}</td>`; }
+      else h3 += '<td></td>';
+    }
+    h1 += '<th>計</th></tr>'; h2 += `<td>${tp}</td></tr>`; h3 += `<td class="tot">${scores.length ? ts : ''}</td></tr>`;
+    return `<table class="card">${h1}${h2}${h3}</table>`;
+  }
+
+  // ---- 演出 ----
+  function popup(text, color, life = 1.2, dy = 0) { popups.push({ text, color, t: 0, life, dy }); }
+  function burst(x, y, color, n, sp, z = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2, v = sp * (0.3 + rnd());
+      particles.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 4 + rnd() * sp, t: 0, life: 0.6 + rnd() * 0.4, color });
+    }
+  }
+
+  // ---- カメラ ----
+  let W = 300, Hh = 300, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    W = field.clientWidth; Hh = field.clientHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(Hh * dpr);
+  }
+  window.addEventListener('resize', resize);
+  function fitView(v, pad) {
+    const w = v.x1 - v.x0, h = v.y1 - v.y0;
+    camT.s = Math.min(W / (w * pad), (Hh - 70) / (h * pad));
+    camT.x = (v.x0 + v.x1) / 2; camT.y = (v.y0 + v.y1) / 2 + 30 / camT.s;
+  }
+  function aimTarget() {
+    if (club === PT) {
+      const D = (state === 'swing' ? swing.g : 1) * putMax;
+      return { x: ball.x + Math.cos(aim) * D, y: ball.y + Math.sin(aim) * D };
+    }
+    const p = state === 'swing' ? (swing.phase === 'up' ? swing.g : swing.power) : 1;
+    const c = carryOf(club) * p;
+    return { x: ball.x + Math.cos(aim) * c, y: ball.y + Math.sin(aim) * c };
+  }
+  function updateCam(dt) {
+    if (state === 'intro') {
+      fitView(H.view, 1.05);
+    } else if (state === 'aim' || state === 'swing') {
+      const t = club === PT ? { x: H.pin.x, y: H.pin.y } : (() => {
+        const c = carryOf(club);
+        return { x: ball.x + Math.cos(aim) * c, y: ball.y + Math.sin(aim) * c };
+      })();
+      const minSize = club === PT ? Math.max(10, putMax * 0.9) : 70;
+      let x0 = Math.min(ball.x, t.x), x1 = Math.max(ball.x, t.x), y0 = Math.min(ball.y, t.y), y1 = Math.max(ball.y, t.y);
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      const hw = Math.max(minSize, x1 - x0) / 2 + 12, hh = Math.max(minSize, y1 - y0) / 2 + 12;
+      fitView({ x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh }, 1.15);
+      camT.s = Math.min(camT.s, 40);
+    } else if (state === 'fly' || state === 'msg' || state === 'holed') {
+      if (!bigMsg) { camT.x = ball.x; camT.y = ball.y; }
+    }
+    const k = 1 - Math.exp(-dt * (state === 'fly' ? 5 : 3.5));
+    cam.x += (camT.x - cam.x) * k; cam.y += (camT.y - cam.y) * k;
+    cam.s *= Math.pow(camT.s / cam.s, k);
+  }
+  const SX = (x) => (x - cam.x) * cam.s + W / 2;
+  const SY = (y) => (y - cam.y) * cam.s + Hh / 2;
+  const WX = (sx) => (sx - W / 2) / cam.s + cam.x;
+  const WY = (sy) => (sy - Hh / 2) / cam.s + cam.y;
+
+  // ---- 描画 ----
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#1f4a28'; ctx.fillRect(0, 0, W, Hh);
+    if (!H) return;
+    const b = H.bounds;
+    ctx.imageSmoothingEnabled = cam.s * dpr < PX;
+    ctx.drawImage(H.img, SX(b.x0), SY(b.y0), (b.x1 - b.x0) * cam.s, (b.y1 - b.y0) * cam.s);
+    if (cam.s > 5) drawSlope();
+    drawPin();
+    if (state === 'aim' || state === 'swing') drawAim();
+    drawBall();
+    drawParticles();
+    drawHud();
+    if (state === 'swing' || state === 'aim') drawGauge();
+    drawPopups();
+    if (state === 'intro') drawIntro();
+    if (bigMsg) drawBigMsg();
+  }
+  function drawSlope() {
+    // グリーンの傾き：流れる矢印
+    const s = H.slope, m = Math.hypot(s.x, s.y);
+    if (m < 0.01) return;
+    const ux = s.x / m, uy = s.y / m;
+    const t = performance.now() / 1000;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(SX(H.gc.x), SY(H.gc.y), H.gr * cam.s * 0.98, 0, Math.PI * 2); ctx.clip();
+    ctx.strokeStyle = `rgba(255,255,255,${clamp((cam.s - 5) / 10, 0, 0.35)})`;
+    ctx.lineWidth = Math.max(1, cam.s * 0.08);
+    const step = 3.5, sh = (t * m * 3) % step;
+    for (let gy = -H.gr; gy <= H.gr; gy += step) {
+      for (let gx = -H.gr; gx <= H.gr; gx += step) {
+        // 傾きの向きに流す
+        const along = gx * ux + gy * uy, side = -gx * uy + gy * ux;
+        const a2 = ((along + sh) % (H.gr * 2 + step)) - H.gr;
+        const x = H.gc.x + ux * a2 - uy * side, y = H.gc.y + uy * a2 + ux * side;
+        const L = 0.7 * Math.min(1.6, m * 2);
+        const hx = x + ux * L, hy = y + uy * L;
+        ctx.beginPath();
+        ctx.moveTo(SX(x - ux * L - uy * L * 0.8), SY(y - uy * L + ux * L * 0.8));
+        ctx.lineTo(SX(hx), SY(hy));
+        ctx.lineTo(SX(x - ux * L + uy * L * 0.8), SY(y - uy * L - ux * L * 0.8));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function drawPin() {
+    const x = SX(H.pin.x), y = SY(H.pin.y);
+    const r = Math.max(2.2, 0.18 * cam.s);
+    ctx.fillStyle = '#10200c';
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    if (state === 'holed' && ball.hidden) return; // カップインの後は旗を抜く演出はしない
+    const ph = clamp(cam.s * 3.5, 22, 70);
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ph * 0.45, y + ph * 0.12); ctx.stroke();
+    ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - ph); ctx.stroke();
+    const fl = ph * 0.42 * (wind.v > 0 ? clamp(0.6 + wind.v / 10, 0.6, 1.2) : 0.6);
+    const wx = wind.v > 0 ? Math.sign(Math.cos(wind.a)) || 1 : 1;
+    const wave = Math.sin(performance.now() / 150) * 2;
+    ctx.fillStyle = '#e83a3a';
+    ctx.beginPath(); ctx.moveTo(x, y - ph); ctx.lineTo(x + wx * fl, y - ph + ph * 0.13 + wave); ctx.lineTo(x, y - ph + ph * 0.28); ctx.closePath(); ctx.fill();
+  }
+  function drawAim() {
+    const t = aimTarget();
+    const bx = SX(ball.x), by = SY(ball.y), tx = SX(t.x), ty = SY(t.y);
+    ctx.save();
+    ctx.setLineDash([6, 6]); ctx.lineDashOffset = -performance.now() / 40;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.setLineDash([]);
+    if (club !== PT) {
+      const r = Math.max(6, 4 * cam.s);
+      ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tx - r * 0.5, ty); ctx.lineTo(tx + r * 0.5, ty); ctx.moveTo(tx, ty - r * 0.5); ctx.lineTo(tx, ty + r * 0.5); ctx.stroke();
+      // 落下地点の地面
+      const lt = terrainAt(H, t.x, t.y);
+      ctx.font = '13px DotGothic16, monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      const label = LIE[lt].name;
+      const lw = ctx.measureText(label).width + 10;
+      ctx.fillRect(tx - lw / 2, ty - r - 22, lw, 18);
+      ctx.fillStyle = lt === WATER || lt === OB ? '#ff9a8a' : lt === BUNKER ? '#ffe0a0' : '#ffffff';
+      ctx.fillText(label, tx, ty - r - 8);
+    } else {
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath(); ctx.arc(tx, ty, Math.max(3, cam.s * 0.2), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawBall() {
+    if (ball.hidden) return;
+    const x = SX(ball.x), y = SY(ball.y);
+    const r = Math.max(2.6, 0.22 * cam.s) * (1 + ball.z / 30);
+    // 軌跡
+    if (trail.length > 1) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      trail.forEach((p, i) => { const px = SX(p.x), py = SY(p.y) - p.z * Math.min(cam.s, 4) * 0.6; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(x + 1 + ball.z * 0.3, y + 1, Math.max(2.2, 0.22 * cam.s), Math.max(1.6, 0.16 * cam.s), 0, 0, Math.PI * 2); ctx.fill();
+    const hy = y - ball.z * Math.min(cam.s, 4) * 0.6;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x, hy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.globalAlpha = clamp(1 - p.t / p.life, 0, 1);
+      ctx.fillStyle = p.color;
+      const s = Math.max(2, cam.s * 0.25);
+      ctx.fillRect(SX(p.x) - s / 2, SY(p.y) - p.z * Math.min(cam.s, 4) * 0.6 - s / 2, s, s);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function panel(x, y, w, h) {
+    ctx.fillStyle = 'rgba(8,24,12,0.72)'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+  function drawHud() {
+    // 風
+    const R = 26, cx = 10 + R, cy = 10 + R;
+    panel(8, 8, R * 2 + 4, R * 2 + 22);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, R - 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = '11px DotGothic16, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#a8d0a0';
+    ctx.fillText('風', cx, cy - R + 14);
+    if (wind.v > 0) {
+      const L = R - 8, ux = Math.cos(wind.a), uy = Math.sin(wind.a);
+      ctx.strokeStyle = '#9fe0ff'; ctx.fillStyle = '#9fe0ff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(cx - ux * L, cy - uy * L); ctx.lineTo(cx + ux * (L - 6), cy + uy * (L - 6)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + ux * L, cy + uy * L);
+      ctx.lineTo(cx + ux * (L - 9) - uy * 6, cy + uy * (L - 9) + ux * 6);
+      ctx.lineTo(cx + ux * (L - 9) + uy * 6, cy + uy * (L - 9) - ux * 6); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff'; ctx.font = '14px DotGothic16, monospace';
+    ctx.fillText(wind.v > 0 ? `${wind.v} m` : '無風', cx, 8 + R * 2 + 16);
+    // ピンまでの距離・ライ
+    if (state === 'aim' || state === 'swing') {
+      const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+      const lines = [`ピンまで ${d < 10 ? d.toFixed(1) + 'y' : yd(d)}`, `ライ：${LIE[lie].name}`];
+      ctx.font = '14px DotGothic16, monospace'; ctx.textAlign = 'left';
+      const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16;
+      panel(R * 2 + 18, 8, w, 46);
+      ctx.fillStyle = '#ffe066'; ctx.fillText(lines[0], R * 2 + 26, 26);
+      ctx.fillStyle = lie === BUNKER ? '#ffe0a0' : lie === ROUGH ? '#d0e8b0' : '#ffffff'; ctx.fillText(lines[1], R * 2 + 26, 46);
+      if (club === PT && cam.s > 5) {
+        const m = Math.hypot(H.slope.x, H.slope.y);
+        const st = `傾き：${m > 0.45 ? '強め' : m > 0.25 ? 'ふつう' : 'ゆるい'}（矢印の向きに転がる）`;
+        ctx.font = '12px DotGothic16, monospace';
+        panel(R * 2 + 18, 58, ctx.measureText(st).width + 16, 22);
+        ctx.fillStyle = '#c8e0c0'; ctx.fillText(st, R * 2 + 26, 74);
+      }
+    }
+    drawMiniMap();
+  }
+  function drawMiniMap() {
+    const v = H.view, b = H.bounds;
+    const mh = Math.min(140, Hh * 0.32), sc = mh / (v.y1 - v.y0), mw = (v.x1 - v.x0) * sc;
+    const x0 = W - mw - 10, y0 = 10;
+    panel(x0 - 3, y0 - 3, mw + 6, mh + 6);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x0, y0, mw, mh); ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(H.img, x0 + (b.x0 - v.x0) * sc, y0 + (b.y0 - v.y0) * sc, (b.x1 - b.x0) * sc, (b.y1 - b.y0) * sc);
+    const MX = (x) => x0 + (x - v.x0) * sc, MY = (y) => y0 + (y - v.y0) * sc;
+    // 見えている範囲
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+    ctx.strokeRect(MX(WX(0)), MY(WY(0)), W / cam.s * sc, Hh / cam.s * sc);
+    ctx.fillStyle = '#e83a3a'; ctx.fillRect(MX(H.pin.x) - 2, MY(H.pin.y) - 2, 4, 4);
+    if (!ball.hidden) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(MX(ball.x), MY(ball.y), 2.5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+  function gaugeGeom() {
+    const w = Math.min(W - 24, 440), h = 22;
+    return { x: (W - w) / 2, y: Hh - h - 14, w, h, lo: -0.15, hi: 1.1 };
+  }
+  function drawGauge() {
+    const g = gaugeGeom();
+    const X = (v) => g.x + (v - g.lo) / (g.hi - g.lo) * g.w;
+    const timed = club !== PT && opts.swing === 'normal';
+    panel(g.x - 6, g.y - 22, g.w + 12, g.h + 28);
+    // 地
+    const grd = ctx.createLinearGradient(X(0), 0, X(1.1), 0);
+    grd.addColorStop(0, '#2a6a30'); grd.addColorStop(0.85, '#d8c030'); grd.addColorStop(1, '#e05030');
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(g.x, g.y, g.w, g.h);
+    ctx.fillStyle = grd; ctx.fillRect(X(0), g.y + 3, X(1.1) - X(0), g.h - 6);
+    ctx.fillStyle = 'rgba(230,60,40,0.75)'; ctx.fillRect(X(1), g.y, X(1.1) - X(1), g.h);
+    // インパクトの帯
+    if (timed) {
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(X(-JUST), g.y - 2, X(JUST) - X(-JUST), g.h + 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(X(-0.07), g.y, X(0.07) - X(-0.07), g.h);
+    }
+    // 目もり
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    for (let v = 0.25; v <= 1.001; v += 0.25) ctx.fillRect(X(v) - 0.5, g.y, 1, g.h);
+    // ピンまでの目安
+    const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+    const full = club === PT ? putMax : carryOf(club);
+    const ratio = d / full;
+    if (ratio < 1.1) {
+      const x = X(ratio);
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath(); ctx.moveTo(x, g.y - 1); ctx.lineTo(x - 6, g.y - 10); ctx.lineTo(x + 6, g.y - 10); ctx.closePath(); ctx.fill();
+    }
+    // 文字
+    ctx.font = '12px DotGothic16, monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff';
+    let msg;
+    if (state === 'aim') msg = club === PT ? 'ショットで強さを決める（▼がカップまで）' : (timed ? 'ショット → パワー → インパクト（白い帯）' : 'ショット → パワーを決める（▼がピンまで）');
+    else if (swing.phase === 'up') msg = 'もう一度押してパワー決定';
+    else msg = '白い帯で押す！';
+    ctx.fillText(msg, g.x, g.y - 8);
+    ctx.textAlign = 'right';
+    if (state === 'swing') {
+      const p = swing.phase === 'up' ? swing.g : swing.power;
+      ctx.fillStyle = p > 1 ? '#ff9a8a' : '#ffe066';
+      ctx.fillText(club === PT ? `${(p * putMax).toFixed(1)}y` : `${Math.round(p * 100)}%`, g.x + g.w, g.y - 8);
+    }
+    // 針
+    if (state === 'swing') {
+      if (swing.phase === 'down') { ctx.fillStyle = '#ffffff'; ctx.fillRect(X(swing.power) - 1.5, g.y - 3, 3, g.h + 6); }
+      const x = X(swing.g);
+      ctx.fillStyle = '#000'; ctx.fillRect(x - 3, g.y - 5, 6, g.h + 10);
+      ctx.fillStyle = '#fff'; ctx.fillRect(x - 1.5, g.y - 4, 3, g.h + 8);
+    }
+  }
+  function drawPopups() {
+    ctx.textAlign = 'center';
+    let y = Hh * 0.38;
+    for (const p of popups) {
+      const a = clamp(Math.min(p.t / 0.15, (p.life - p.t) / 0.3), 0, 1);
+      ctx.globalAlpha = a;
+      ctx.font = `${p.dy ? 16 : 24}px DotGothic16, monospace`;
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      const yy = y + p.dy - (p.t * 8);
+      ctx.strokeText(p.text, W / 2, yy); ctx.fillStyle = p.color; ctx.fillText(p.text, W / 2, yy);
+      if (!p.dy) y += 30;
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawIntro() {
+    const a = clamp(Math.min(introT / 0.3, (3 - introT) / 0.4), 0, 1);
+    ctx.globalAlpha = a;
+    const w = Math.min(W - 40, 320), h = 92, x = (W - w) / 2, y = Hh / 2 - h / 2;
+    panel(x, y, w, h);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe066'; ctx.font = '28px DotGothic16, monospace';
+    ctx.fillText(`HOLE ${holeIdx + 1}`, W / 2, y + 36);
+    ctx.fillStyle = '#ffffff'; ctx.font = '17px DotGothic16, monospace';
+    ctx.fillText(`パー${H.par}   ${Math.round(H.total)} ヤード`, W / 2, y + 62);
+    ctx.fillStyle = '#a8d0a0'; ctx.font = '12px DotGothic16, monospace';
+    ctx.fillText('タップで始める', W / 2, y + 82);
+    ctx.globalAlpha = 1;
+  }
+  function drawBigMsg() {
+    const m = bigMsg;
+    const w = Math.min(W - 40, 340), h = 86, x = (W - w) / 2, y = Hh * 0.35 - h / 2;
+    panel(x, y, w, h);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = m.color; ctx.font = '30px DotGothic16, monospace';
+    ctx.fillText(m.title, W / 2, y + 40);
+    ctx.fillStyle = '#ffffff'; ctx.font = '14px DotGothic16, monospace';
+    ctx.fillText(m.sub, W / 2, y + 68);
+  }
+
+  // ---- ループ ----
+  let lastT = 0;
+  function endIntro() { if (state === 'intro') { state = 'aim'; updateClub(); } }
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000 || 0);
+    lastT = now;
+    if (state === 'intro') { introT += dt; if (introT > 3) endIntro(); }
+    updateSwing(dt);
+    holdRepeat(dt);
+    if (state === 'fly') {
+      const n = 6;
+      for (let i = 0; i < n && state === 'fly'; i++) stepBall(dt / n * 1.15);
+      if (state === 'fly') {
+        if (ball.z > 0 || ball.vz > 0) { if (trail.length === 0 || dist(trail[trail.length - 1].x, trail[trail.length - 1].y, ball.x, ball.y) > 1.5) trail.push({ x: ball.x, y: ball.y, z: ball.z }); }
+        if (ball.z <= 0 && ball.vz <= 0 && Math.hypot(ball.vx, ball.vy) < 0.06) {
+          stopT += dt;
+          if (stopT > 0.35) ballStopped();
+        } else stopT = 0;
+      }
+    } else if (state === 'msg') {
+      msgT -= dt;
+      if (msgT <= 0) { state = 'aim'; const f = msgNext; msgNext = null; f && f(); }
+    }
+    for (const p of particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vz -= 20 * dt; p.z = Math.max(0, p.z + p.vz * dt); }
+    particles = particles.filter((p) => p.t < p.life);
+    for (const p of popups) p.t += dt;
+    popups = popups.filter((p) => p.t < p.life);
+    if (state !== 'fly' && state !== 'msg') trail = trail.length && state === 'aim' ? [] : trail;
+    updateCam(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---- 入力 ----
+  function rotateAim(deg) {
+    if (state !== 'aim') return;
+    aim += deg * Math.PI / 180;
+  }
+  // 押しっぱなしで回し続ける
+  let hold = null;
+  function holdRepeat(dt) {
+    if (!hold) return;
+    hold.t += dt;
+    if (hold.t > 0.25) {
+      const sp = (club === PT ? 8 : 12) * Math.min(4, 1 + (hold.t - 0.25) * 2);
+      rotateAim(hold.dir * sp * dt);
+    }
+  }
+  function bindHold(el, dir) {
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); audio();
+      if (el.disabled) return;
+      rotateAim(dir * (club === PT ? 0.5 : 1));
+      hold = { dir, t: 0 }; el.classList.add('hit');
+    });
+    const up = () => { hold = null; el.classList.remove('hit'); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointerleave', up); el.addEventListener('pointercancel', up);
+  }
+  bindHold($('aimL'), -1); bindHold($('aimR'), 1);
+  $('clubPrev').addEventListener('click', () => changeClub(-1));
+  $('clubNext').addEventListener('click', () => changeClub(1));
+  $shot.addEventListener('pointerdown', (e) => { e.preventDefault(); swingPress(); });
+  $('menu').addEventListener('click', () => openMenu());
+
+  // コースをタップ／ドラッグすると、そこへ向ける（スイング中はタップでスイング）
+  let dragging = false;
+  canvas.addEventListener('pointerdown', (e) => {
+    audio();
+    if (state === 'intro') { endIntro(); return; }
+    if (state === 'swing') { swingPress(); return; }
+    if (state !== 'aim') return;
+    dragging = true; canvas.setPointerCapture(e.pointerId);
+    aimAt(e);
+  });
+  canvas.addEventListener('pointermove', (e) => { if (dragging && state === 'aim') aimAt(e); });
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointercancel', () => { dragging = false; });
+  function aimAt(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = WX(e.clientX - r.left), y = WY(e.clientY - r.top);
+    if (dist(x, y, ball.x, ball.y) < 1) return;
+    aim = Math.atan2(y - ball.y, x - ball.x);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (state === 'title' || state === 'card' || state === 'over' || state === 'menu') {
+      if ((e.key === 'Enter' || e.key === ' ') && !overlay.classList.contains('hidden')) {
+        const go = overlay.querySelector('button.go');
+        if (go) { e.preventDefault(); go.click(); }
+      } else if (e.key === 'Escape' && state === 'menu') { e.preventDefault(); closeMenu(); }
+      return;
+    }
+    const k = e.key;
+    if (k === ' ' || k === 'Enter') { e.preventDefault(); if (!e.repeat) swingPress(); return; }
+    if (k === 'Escape') { e.preventDefault(); if (state === 'swing') cancelSwing(); else openMenu(); return; }
+    const fine = e.shiftKey ? 0.2 : 1;
+    const step = (club === PT ? 0.5 : 1) * fine;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { e.preventDefault(); rotateAim(-step); }
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { e.preventDefault(); rotateAim(step); }
+    else if (k === 'ArrowUp' || k === 'w' || k === 'W') { e.preventDefault(); changeClub(-1); }
+    else if (k === 'ArrowDown' || k === 's' || k === 'S') { e.preventDefault(); changeClub(1); }
+  });
+
+  // ---- 画面（タイトル・メニュー） ----
+  function showOverlay(html) { overlay.innerHTML = `<div class="panel">${html}</div>`; overlay.classList.remove('hidden'); }
+  function hideOverlay() { overlay.classList.add('hidden'); overlay.innerHTML = ''; }
+  function optRow(name, label, table) {
+    return `<div class="opt"><span class="lbl">${label}</span><div class="row">${
+      Object.entries(table).map(([k, v]) => `<button data-opt="${name}" data-val="${k}" class="${opts[name] === k ? 'on' : ''}">${v.name}</button>`).join('')
+    }</div></div>`;
+  }
+  const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  function showTitle() {
+    state = 'title';
+    const save = loadSave();
+    const best = getBest();
+    showOverlay(`<h1>ひだまりゴルフ</h1>
+      <p class="sub1">ひだまりカントリー倶楽部 9ホール・パー${PAR_TOTAL}</p>
+      <ul class="rules">
+        <li>コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ</li>
+        <li><b>ショット</b>を押すとゲージが動く。もう一度押して<b>パワー</b>、戻ってくる針を<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右へ曲がる）</li>
+        <li>左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は傾き</li>
+        ${isTouch ? '' : '<li>キー：←→ 向き（Shift で細かく）・↑↓ クラブ・スペース ショット・Esc メニュー</li>'}
+      </ul>
+      ${optRow('swing', 'スイング', SWINGS)}
+      ${optRow('wind', '風', WINDS)}
+      <p class="bests">この設定のベストスコア：<b id="tbest">${best || '—'}</b></p>
+      ${save ? `<button class="go" data-act="continue">つづきから（HOLE ${save.scores.length + 1}）</button><br>` : ''}
+      <button class="${save ? 'sub' : 'go'}" data-act="start">▶ ${save ? '最初から' : 'スタート'}</button>
+      <p><a href="../index.html">← ゲーム一覧へ</a></p>`);
+  }
+  let menuPrev = null;
+  function openMenu() {
+    if (state === 'title' || state === 'card' || state === 'menu') return;
+    if (state === 'swing') cancelSwing();
+    if (state !== 'aim' && state !== 'intro') return; // ボールが動いている間は開かない
+    menuPrev = state; state = 'menu'; updateClub();
+    showOverlay(`<h2>メニュー</h2>
+      <p>HOLE ${holeIdx + 1}（パー${H.par}）・いま ${strokes} 打</p>
+      ${scoreCard(holeIdx)}
+      <button class="go" data-act="close">ゲームにもどる</button><br>
+      <button class="sub" data-act="title">タイトルへ（次はこのホールから）</button>`);
+  }
+  function closeMenu() { hideOverlay(); state = menuPrev || 'aim'; updateClub(); }
+  overlay.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    audio();
+    if (b.dataset.opt) {
+      opts[b.dataset.opt] = b.dataset.val;
+      store.set(b.dataset.opt, b.dataset.val);
+      for (const o of overlay.querySelectorAll(`[data-opt="${b.dataset.opt}"]`)) o.classList.toggle('on', o === b);
+      const t = $('tbest'); if (t) t.textContent = getBest() || '—';
+      return;
+    }
+    const act = b.dataset.act;
+    if (act === 'start') newRound(null);
+    else if (act === 'continue') { const s = loadSave(); if (s) { opts.swing = s.swing; opts.wind = s.wind; } newRound(s); }
+    else if (act === 'next') { holeIdx++; startHole(); }
+    else if (act === 'close') closeMenu();
+    else if (act === 'title') showTitle();
+  });
+
+  // ---- はじめ ----
+  resize();
+  H = prepHole(0);
+  ball = { x: H.tee.x, y: H.tee.y, z: 0, vx: 0, vy: 0, vz: 0 };
+  fitView(H.view, 1.05); cam = { ...camT };
+  updateHud(); updateClub();
+  showTitle();
+  requestAnimationFrame((t) => { lastT = t; frame(t); });
+  // テスト用
+  window.__golf = { get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
+})();
