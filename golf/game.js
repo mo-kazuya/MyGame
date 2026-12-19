@@ -604,7 +604,7 @@
     $spinBtn.disabled = state !== 'aim';
     if (state !== 'aim' || c.putter) closeSpin();
     $shot.classList.toggle('swing', state === 'swing');
-    $shot.textContent = state === 'swing' ? (swing && swing.phase === 'down' ? 'インパクト!' : 'パワー決定') : 'ショット';
+    $shot.textContent = state === 'swing' ? (swing && swing.phase === 'down' ? (swing.back ? 'インパクト!' : '戻りを待つ…') : 'パワー決定') : 'ショット';
   }
   function updateHud() {
     $hole.textContent = `${holeIdx + 1}/${HOLES}`;
@@ -637,6 +637,7 @@
         shoot(swing.power, acc, false);
       } else { swing.phase = 'down'; sfx.tick(); updateClub(); }
     } else if (swing.phase === 'down') {
+      if (!swing.back) return; // 針が戻りはじめるまでは押しても打たない
       shoot(swing.power, swing.g, true);
     }
   }
@@ -650,11 +651,17 @@
       if (swing.g >= 1.1) {
         swing.g = 1.1; swing.power = 1.1;
         if (club === PT || opts.swing === 'easy') shoot(1.1, gauss() * 0.06, false);
-        else { swing.phase = 'down'; updateClub(); }
+        else { swing.phase = 'down'; swing.back = true; updateClub(); }
       }
     } else if (swing.phase === 'down') {
-      swing.g -= dt * 1.05;
-      if (swing.g <= -0.15) shoot(swing.power, -0.15, true);
+      // パワーを決めたあとも針は右はしまで進み、そこから戻ってくる（弱いショットでもインパクトまでの間が同じ）
+      if (!swing.back) {
+        swing.g += dt * 0.95;
+        if (swing.g >= 1.1) { swing.g = 1.1; swing.back = true; updateClub(); }
+      } else {
+        swing.g -= dt * 1.05;
+        if (swing.g <= -0.15) shoot(swing.power, -0.15, true);
+      }
     }
   }
 
@@ -1247,7 +1254,7 @@
     let msg;
     if (state === 'aim') msg = club === PT ? 'ショットで強さを決める（▼がカップまで）' : (timed ? 'ショット → パワー → インパクト（白い帯）' : 'ショット → パワーを決める（▼がピンまで）');
     else if (swing.phase === 'up') msg = 'もう一度押してパワー決定';
-    else msg = '白い帯で押す！';
+    else msg = swing.back ? '白い帯で押す！' : '針が戻ってきたら白い帯で押す';
     ctx.fillText(msg, g.x, g.y - 8);
     ctx.textAlign = 'right';
     if (state === 'swing') {
@@ -1496,7 +1503,7 @@
       <p class="sub1">ひだまりカントリー倶楽部</p>
       <ul class="rules">
         <li>コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ</li>
-        <li><b>ショット</b>を押すとゲージが動く。もう一度押して<b>パワー</b>、戻ってくる針を<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右へ曲がる）</li>
+        <li><b>ショット</b>を押すとゲージが動く。もう一度押して<b>パワー</b>。針は右はしまで進んでから戻ってくるので、<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右へ曲がる）</li>
         <li>右下の<b>球すじ</b>ボタンで、左右に曲げたり、高い球・低い球を打てる（高い球は木をこえてすぐ止まる、低い球は風に強くよく転がる）</li>
         <li>左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は傾き</li>
         ${isTouch ? '' : '<li>キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 球の高さ・スペース ショット・Esc メニュー</li>'}
@@ -1562,5 +1569,5 @@
   showTitle();
   requestAnimationFrame((t) => { lastT = t; frame(t); });
   // テスト用
-  window.__golf = { get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, setSet(k) { opts.set = k; SET = SETS[k]; }, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
+  window.__golf = { get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, get swing() { return swing; }, setSet(k) { opts.set = k; SET = SETS[k]; }, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
 })();
