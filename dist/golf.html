@@ -266,6 +266,17 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     { name: 'バンカー', shot: 400, putt: 400, rest: 0, err: 1.6 },
     { name: '池', shot: 999, putt: 999, rest: 0, err: 1 },
   ];
+  // クラブセット
+  //   dist: 飛距離  curve: ねらって曲げる大きさ  hmul: 高い球・低い球の差  just: ジャストの帯の幅
+  //   miss: インパクトのずれによる曲がり  keep: 落ちてからの転がり
+  const SETS = {
+    standard: { name: 'バランス', desc: 'くせのない標準セット', dist: 1, curve: 1, hmul: 1, just: 1, miss: 1, keep: 1 },
+    power: { name: 'パワー', desc: '飛距離 +10%・よく転がる。曲げはほとんどきかず、ジャストの帯がせまい', dist: 1.1, curve: 0.35, hmul: 0.55, just: 0.7, miss: 1, keep: 1.15 },
+    tech: { name: '技巧派', desc: '飛距離 -10%。大きく曲げられ高さも自在、ジャストの帯が広くミスも曲がりにくい', dist: 0.9, curve: 1.9, hmul: 1.4, just: 1.6, miss: 0.7, keep: 0.85 },
+    spin: { name: 'スピン', desc: '飛距離 -4%。スピンがよくかかり、グリーンでピタッと止まる', dist: 0.96, curve: 1.2, hmul: 1.1, just: 1, miss: 1, keep: 0.5 },
+  };
+  let SET = SETS.standard;
+  const justW = () => JUST * SET.just;
   const SWINGS = {
     easy: { name: 'かんたん（2回押し）' },
     normal: { name: 'ふつう（3回押し）' },
@@ -364,13 +375,14 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     set(k, v) { try { localStorage.setItem('golf.' + k, String(v)); } catch (e) { /* 保存できなくても遊べる */ } },
     del(k) { try { localStorage.removeItem('golf.' + k); } catch (e) { /* なにもしない */ } },
   };
-  const opts = { swing: 'normal', wind: 'normal', course: 'hidamari' };
-  for (const [k, table] of [['swing', SWINGS], ['wind', WINDS], ['course', COURSES]]) {
+  const opts = { swing: 'normal', wind: 'normal', course: 'hidamari', set: 'standard' };
+  for (const [k, table] of [['swing', SWINGS], ['wind', WINDS], ['course', COURSES], ['set', SETS]]) {
     const v = store.get(k, opts[k]);
     if (table[v]) opts[k] = v;
   }
   useCourse(opts.course);
-  const bestKey = () => `best.${opts.course === 'hidamari' ? '' : opts.course + '.'}${opts.swing}.${opts.wind}`;
+  SET = SETS[opts.set];
+  const bestKey = () => `best.${opts.course === 'hidamari' ? '' : opts.course + '.'}${opts.set === 'standard' ? '' : opts.set + '.'}${opts.swing}.${opts.wind}`;
   const getBest = () => { const v = parseInt(store.get(bestKey(), ''), 10); return v > 0 ? v : 0; };
   function loadSave() {
     try {
@@ -766,7 +778,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     if (l === TEE) return 1;
     return c.id === '1W' ? 0.9 : 1;
   }
-  const carryOf = (i) => CLUBS[i].carry * lieMul(i, lie) * (i === PT ? 1 : spin.h > 0 ? 1 - 0.06 * spin.h : 1 + 0.03 * spin.h);
+  const carryOf = (i) => CLUBS[i].carry * (i === PT ? 1 : SET.dist) * lieMul(i, lie) * (i === PT ? 1 : spin.h > 0 ? 1 - 0.06 * spin.h : 1 + 0.03 * spin.h);
   function pointAlong(s) {
     for (const g of H.segs) {
       if (s <= g.s0 + g.len) { const t = clamp(s - g.s0, 0, g.len); return { x: g.ax + g.dx * t, y: g.ay + g.dy * t }; }
@@ -876,8 +888,8 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   // 打ち出し（パター以外）。acc はインパクトのずれ
   function launch(power, acc) {
     const c = CLUBS[club];
-    const C = c.carry * power * lieMul(club, lie) * (spin.h > 0 ? 1 - 0.06 * spin.h : 1 + 0.03 * spin.h);
-    const loft = clamp(c.loft * (1 + 0.4 * spin.h), 7, 66);   // 高い球はロフトが増える
+    const C = c.carry * SET.dist * power * lieMul(club, lie) * (spin.h > 0 ? 1 - 0.06 * spin.h : 1 + 0.03 * spin.h);
+    const loft = clamp(c.loft * (1 + 0.4 * SET.hmul * spin.h), 7, 66);   // 高い球はロフトが増える
     const la = loft * Math.PI / 180;
     const v = Math.sqrt(C * G / Math.sin(2 * la));
     const T = 2 * v * Math.sin(la) / G;                         // 滞空時間
@@ -886,12 +898,12 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     const laN = c.loft * Math.PI / 180, vhN = Math.sqrt(C * G / Math.sin(2 * laN)) * Math.cos(laN);
     const lx = Math.sin(aim), ly = -Math.cos(aim);  // 左向き
     // ねらって曲げる：落ちるまでに飛距離の 1 割ほど横へ
-    const k = acc * CURVE_K * c.curve - spin.c * (2 * C * 0.1 / (T * T));
+    const k = acc * CURVE_K * c.curve - spin.c * (2 * C * 0.1 * SET.curve / (T * T));
     return {
       vx: Math.cos(dir) * vh, vy: Math.sin(dir) * vh, vz: v * Math.sin(la),
       cx: lx * k, cy: ly * k,
       // 低い球はよく転がり、高い球はすぐ止まる（打ち出しの角度による速さのちがいはならす）
-      km: (spin.h > 0 ? 1 - 0.45 * spin.h : 1 - 0.4 * spin.h) * vhN / vh,
+      km: SET.keep * (spin.h > 0 ? 1 - 0.45 * spin.h : 1 - 0.4 * spin.h) * vhN / vh,
       wm: 1 + 0.25 * spin.h,   // 高い球は風に流されやすい
     };
   }
@@ -936,11 +948,11 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     trail = [];
     let just = false;
     if (timed) {
-      if (Math.abs(acc) <= JUST) { just = true; acc = gauss() * 0.004; }
-      else acc -= Math.sign(acc) * JUST * 0.5;
+      if (Math.abs(acc) <= justW()) { just = true; acc = gauss() * 0.004; }
+      else acc -= Math.sign(acc) * justW() * 0.5;
       if (power > 1) acc *= 1 + (power - 1) * 6;
     }
-    acc *= LIE[lie].err * (lie === BUNKER && c.id === 'SW' ? 0.75 : 1);
+    acc *= LIE[lie].err * (lie === BUNKER && c.id === 'SW' ? 0.75 : 1) * (c.putter ? 1 : SET.miss);
     lastShot = { club, from: shotFrom, lie, just, putt: !!c.putter, acc };
     ball.hitTree = null; ball.first = true; ball.putt = !!c.putter; ball.lipped = false; ball.waterAt = null;
     if (c.putter) {
@@ -1130,7 +1142,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     scores[holeIdx] = score;
     updateHud();
     const rel = score - H.par;
-    if (holeIdx + 1 < HOLES) store.set('save', JSON.stringify({ scores, swing: opts.swing, wind: opts.wind, course: opts.course }));
+    if (holeIdx + 1 < HOLES) store.set('save', JSON.stringify({ scores, swing: opts.swing, wind: opts.wind, course: opts.course, set: opts.set }));
     else store.del('save');
     state = 'card';
     const good = rel < 0 || score === 1;
@@ -1151,6 +1163,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     showOverlay(`<h2 class="${rel < 0 ? 'good' : ''}">ラウンド終了</h2>
       <p class="big">${total} <span style="font-size:20px">（${rel === 0 ? '±0' : rel > 0 ? '+' + rel : rel}）</span></p>
       <p>${rankText(rel)}</p>
+      <p class="bests">${COURSES[opts.course].name}・クラブセット：${SET.name}</p>
       ${scoreCard(-1)}
       ${isBest ? '<p class="note">★ ベストスコア更新！</p>' : `<p class="bests">ベストスコア ${prev}</p>`}
       <button class="go" data-act="start">もう一度回る</button><br>
@@ -1441,7 +1454,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     ctx.fillStyle = 'rgba(230,60,40,0.75)'; ctx.fillRect(X(1), g.y, X(1.1) - X(1), g.h);
     // インパクトの帯
     if (timed) {
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(X(-JUST), g.y - 2, X(JUST) - X(-JUST), g.h + 4);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(X(-justW()), g.y - 2, X(justW()) - X(-justW()), g.h + 4);
       ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(X(-0.07), g.y, X(0.07) - X(-0.07), g.h);
     }
     // 目もり
@@ -1718,6 +1731,8 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
       ${optRow('swing', 'スイング', SWINGS)}
       ${optRow('course', 'コース', COURSES)}
       <p class="bests" id="cdesc">${courseDesc()}</p>
+      ${optRow('set', 'クラブセット', SETS)}
+      <p class="bests" id="sdesc">${SET.desc}</p>
       ${optRow('wind', '風', WINDS)}
       <p class="bests">この設定のベストスコア：<b id="tbest">${best || '—'}</b></p>
       ${save ? `<button class="go" data-act="continue">つづきから（HOLE ${save.scores.length + 1}）</button><br>` : ''}
@@ -1736,6 +1751,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     menuPrev = state; state = 'menu'; updateClub();
     showOverlay(`<h2>メニュー</h2>
       <p>HOLE ${holeIdx + 1}（パー${H.par}）・いま ${strokes} 打</p>
+      <p class="bests">${COURSES[opts.course].name}・クラブセット：${SET.name}</p>
       ${scoreCard(holeIdx)}
       <button class="go" data-act="close">ゲームにもどる</button><br>
       <button class="sub" data-act="title">タイトルへ（次はこのホールから）</button>`);
@@ -1749,13 +1765,16 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
       opts[b.dataset.opt] = b.dataset.val;
       store.set(b.dataset.opt, b.dataset.val);
       for (const o of overlay.querySelectorAll(`[data-opt="${b.dataset.opt}"]`)) o.classList.toggle('on', o === b);
+      SET = SETS[opts.set];
       const t = $('tbest'); if (t) t.textContent = getBest() || '—';
       const cd = $('cdesc'); if (cd) cd.innerHTML = courseDesc();
+      SET = SETS[opts.set];
+      const sd = $('sdesc'); if (sd) sd.textContent = SET.desc;
       return;
     }
     const act = b.dataset.act;
     if (act === 'start') { useCourse(opts.course); newRound(null); }
-    else if (act === 'continue') { const s = loadSave(); if (s) { opts.swing = s.swing; opts.wind = s.wind; opts.course = s.course || 'hidamari'; useCourse(opts.course); } newRound(s); }
+    else if (act === 'continue') { const s = loadSave(); if (s) { opts.swing = s.swing; opts.wind = s.wind; opts.course = s.course || 'hidamari'; useCourse(opts.course); opts.set = SETS[s.set] ? s.set : 'standard'; SET = SETS[opts.set]; } newRound(s); }
     else if (act === 'next') { holeIdx++; startHole(); }
     else if (act === 'close') closeMenu();
     else if (act === 'title') showTitle();
@@ -1770,7 +1789,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   showTitle();
   requestAnimationFrame((t) => { lastT = t; frame(t); });
   // テスト用
-  window.__golf = { get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
+  window.__golf = { get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, setSet(k) { opts.set = k; SET = SETS[k]; }, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
 })();
 
 </script>
