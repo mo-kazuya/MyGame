@@ -280,7 +280,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   //   pts: コースの中心線（最後がグリーンの中心）  fw: フェアウェイの幅  fwStart: フェアウェイが始まる距離
   //   green: グリーンの半径  slope: グリーン全体の傾き（ボールが転がる向きの加速度。ほかに小さな起伏が乗る）
   //   bunkers: [x,y,半径]  water: [x,y,横半径,縦半径]  trees: [x,y,半径]
-  const COURSE = [
+  const HIDAMARI = [
     { par: 4, pts: [[0, 0], [0, -120], [5, -240], [25, -355]], fw: 42, green: 15, slope: [0.35, 0.2],
       bunkers: [[-26, -232, 10], [31, -252, 9], [-14, -372, 8], [42, -345, 7]],
       trees: [[36, -150, 7], [-38, -180, 8], [-32, -300, 7], [44, -300, 8]] },
@@ -309,8 +309,54 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
       water: [[-14, -357, 20, 14]], bunkers: [[-70, -396, 8], [-32, -411, 7], [26, -236, 10], [-26, -224, 9]],
       trees: [[30, -150, 9], [-35, -100, 8], [-70, -330, 8]] },
   ];
-  const HOLES = COURSE.length;
-  const PAR_TOTAL = COURSE.reduce((a, h) => a + h.par, 0);
+  // くせの強いコース。ほかに使える項目：
+  //   rise: [高さの変化, 始まる距離, 終わる距離]（中心線にそってティーからの高さが変わる。距離を省くとホール全体）
+  //   mounds: [x,y,高さ,半径]（大きな丘やくぼみ）  hillAmp: ふつうの起伏の大きさ（1 が標準）
+  //   water の 5 番目の数：池の中心からこの半径の内側は陸（アイランドグリーン用）
+  //   note: ホールの紹介
+  const ARASHI = [
+    { par: 4, note: '高台からの打ち下ろし。飛びすぎに注意',
+      pts: [[0, 0], [0, -200], [-15, -390]], fw: 46, green: 15, slope: [0.3, 0.3], rise: [-24],
+      bunkers: [[-28, -215, 10], [26, -262, 9], [8, -404, 8], [-36, -382, 7]],
+      trees: [[40, -120, 8], [-40, -300, 8], [36, -330, 8]] },
+    { par: 3, note: 'アイランドグリーン。外せば池',
+      pts: [[0, 0], [0, -80], [0, -160]], fw: 28, fwStart: 999, green: 12, slope: [0.2, -0.3],
+      water: [[0, -160, 44, 54, 15]], trees: [[-30, -30, 8], [30, -50, 8]] },
+    { par: 5, note: 'ずっと上り坂。思ったより飛ばない',
+      pts: [[0, 0], [10, -180], [-10, -330], [0, -480]], fw: 36, green: 14, slope: [0, 0.5], rise: [26],
+      bunkers: [[-28, -190, 9], [20, -345, 9], [-16, -498, 7], [18, -470, 7]],
+      trees: [[-30, -100, 8], [35, -160, 8], [-35, -250, 9], [25, -300, 8], [-30, -420, 8], [30, -440, 7]] },
+    { par: 5, note: 'ティーの前は大きな池。まず150yをこえて',
+      pts: [[0, 0], [0, -260], [40, -400], [40, -510]], fw: 38, fwStart: 150, green: 15, slope: [-0.3, 0.3],
+      water: [[0, -95, 58, 46], [10, -432, 18, 22]], bunkers: [[70, -500, 8], [18, -528, 7], [-25, -262, 10]],
+      trees: [[45, -200, 8], [-45, -330, 8]] },
+    { par: 3, note: '大きな打ち下ろし。番手を下げて',
+      pts: [[0, 0], [0, -100], [10, -195]], fw: 28, fwStart: 150, green: 15, slope: [-0.35, 0.25], rise: [-32, 10, 170],
+      bunkers: [[-18, -207, 8], [29, -190, 7], [12, -220, 7]], trees: [[-30, -60, 9], [30, -110, 9]] },
+    { par: 4, note: '池にそって右へ。池ごえの近道も',
+      pts: [[0, 0], [0, -220], [60, -330], [150, -380]], fw: 40, green: 14, slope: [0.35, -0.2],
+      water: [[78, -232, 55, 60]], bunkers: [[-26, -235, 10], [130, -402, 8], [170, -366, 7], [22, -344, 8]],
+      trees: [[-35, -150, 8], [-40, -300, 9]] },
+    { par: 4, note: '台の上のグリーン。手前の坂は転がり戻る',
+      pts: [[0, 0], [0, -200], [15, -320]], fw: 40, green: 13, slope: [0, 0.35], rise: [18, 225, 292],
+      bunkers: [[-19, -316, 6], [31, -330, 6], [10, -339, 6]], trees: [[35, -120, 8], [-35, -170, 8]] },
+    { par: 3, note: '池につき出たグリーン。逃げるなら左',
+      pts: [[0, 0], [0, -70], [-5, -135]], fw: 26, fwStart: 999, green: 12, slope: [-0.3, 0.2],
+      water: [[20, -85, 40, 40], [27, -140, 19, 30]], bunkers: [[-25, -143, 6], [-12, -153, 5]], trees: [[-40, -60, 8]] },
+    { par: 5, note: 'うねるフェアウェイ。最後はクリークごえ',
+      pts: [[0, 0], [0, -200], [-20, -380], [0, -530]], fw: 40, green: 15, slope: [0.25, 0.4], rise: [-8], hillAmp: 0.4,
+      mounds: [[0, -150, 6, 24], [-8, -250, -5, 24], [-16, -330, 6, 22], [-8, -420, -4, 20]],
+      water: [[-8, -472, 62, 6]], bunkers: [[25, -210, 10], [-45, -370, 9], [20, -542, 7], [-20, -546, 7]],
+      trees: [[35, -100, 8], [-40, -150, 8], [30, -400, 8]] },
+  ];
+  const COURSES = {
+    hidamari: { name: 'ひだまりコース', desc: 'ひろびろとした、やさしいコース', holes: HIDAMARI },
+    arashi: { name: 'あらし山コース', desc: '高低差・池越え・アイランドグリーン', holes: ARASHI },
+  };
+  let COURSE = HIDAMARI, HOLES = 9, PAR_TOTAL = 36;
+  function useCourse(k) {
+    COURSE = COURSES[k].holes; HOLES = COURSE.length; PAR_TOTAL = COURSE.reduce((a, h) => a + h.par, 0);
+  }
 
   // ---- 保存 ----
   const store = {
@@ -318,17 +364,18 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     set(k, v) { try { localStorage.setItem('golf.' + k, String(v)); } catch (e) { /* 保存できなくても遊べる */ } },
     del(k) { try { localStorage.removeItem('golf.' + k); } catch (e) { /* なにもしない */ } },
   };
-  const opts = { swing: 'normal', wind: 'normal' };
-  for (const [k, table] of [['swing', SWINGS], ['wind', WINDS]]) {
+  const opts = { swing: 'normal', wind: 'normal', course: 'hidamari' };
+  for (const [k, table] of [['swing', SWINGS], ['wind', WINDS], ['course', COURSES]]) {
     const v = store.get(k, opts[k]);
     if (table[v]) opts[k] = v;
   }
-  const bestKey = () => `best.${opts.swing}.${opts.wind}`;
+  useCourse(opts.course);
+  const bestKey = () => `best.${opts.course === 'hidamari' ? '' : opts.course + '.'}${opts.swing}.${opts.wind}`;
   const getBest = () => { const v = parseInt(store.get(bestKey(), ''), 10); return v > 0 ? v : 0; };
   function loadSave() {
     try {
       const s = JSON.parse(store.get('save', 'null'));
-      if (s && Array.isArray(s.scores) && s.scores.length > 0 && s.scores.length < HOLES && SWINGS[s.swing] && WINDS[s.wind]) return s;
+      if (s && Array.isArray(s.scores) && s.scores.length > 0 && SWINGS[s.swing] && WINDS[s.wind] && COURSES[s.course || 'hidamari'] && s.scores.length < COURSES[s.course || 'hidamari'].holes.length) return s;
     } catch (e) { /* こわれていたら無視 */ }
     return null;
   }
@@ -417,7 +464,8 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     h.gr = def.green;
     h.slope = { x: def.slope[0], y: def.slope[1] };
     h.bunkers = (def.bunkers || []).map(([x, y, r], k) => ({ x, y, r, k: k * 2.1 + i }));
-    h.water = (def.water || []).map(([x, y, rx, ry], k) => ({ x, y, rx, ry, k: k * 1.3 + i }));
+    h.water = (def.water || []).map(([x, y, rx, ry, ir], k) => ({ x, y, rx, ry, ir: ir || 0, k: k * 1.3 + i }));
+    h.def = def; h.note = def.note || '';
     h.trees = (def.trees || []).map(([x, y, r]) => ({ x, y, r, h: r * 2.2 }));
     const sd = h.segs[0];
     h.teeDir = { x: sd.dx, y: sd.dy };
@@ -467,8 +515,13 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
       gbumps.push({ x: h.gc.x + Math.cos(a) * d, y: h.gc.y + Math.sin(a) * d, a: (r() < 0.5 ? -1 : 1) * (0.15 + r() * 0.2), rad: h.gr * (0.3 + r() * 0.25) });
     }
     const ph = r() * 6;
+    const def = h.def, amp = def.hillAmp != null ? def.hillAmp : 1;
+    for (const b of hills) b.a *= amp;
+    for (const [x, y, a, rad] of def.mounds || []) hills.push({ x, y, a, rad });
+    const rise = def.rise ? { a: def.rise[0], s0: def.rise[1] != null ? def.rise[1] : 0, s1: def.rise[2] != null ? def.rise[2] : h.total } : null;
     const hillAt = (x, y) => {
-      let v = 1.2 * Math.sin(x * 0.021 + ph) * Math.sin(y * 0.017 + ph * 2);
+      let v = 1.2 * amp * Math.sin(x * 0.021 + ph) * Math.sin(y * 0.017 + ph * 2);
+      if (rise) { const sp = pathInfo(h, x, y).s; v += rise.a * (rise.s1 - rise.s0 > 120 ? clamp((sp - rise.s0) / (rise.s1 - rise.s0), 0, 1) : smooth(rise.s0, rise.s1, sp)); }
       for (const b of hills) { const dx = x - b.x, dy = y - b.y, d2 = dx * dx + dy * dy, r2 = b.rad * b.rad; if (d2 < r2 * 9) v += b.a * Math.exp(-d2 / r2); }
       return v;
     };
@@ -530,6 +583,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
       const dx = (x - w.x) / w.rx, dy = (y - w.y) / w.ry;
       if (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2) continue;
       const e = dx * dx + dy * dy;
+      if (w.ir && dist(x, y, w.x, w.y) < w.ir * (1 + 0.06 * Math.sin(Math.atan2(dy, dx) * 4 + w.k))) continue; // 池の中の島
       const lim = 1 + 0.08 * Math.sin(Math.atan2(dy, dx) * 3 + w.k);
       if (e < lim) { TI.e = e / lim; return WATER; }
     }
@@ -595,6 +649,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
         if (t !== WATER) {
           const g = gradAt(h, wx, wy);
           sh = 1 + clamp((g.x + g.y) * (t === GREEN ? 5 : 1.6), -0.2, 0.2);
+          sh *= 1 + clamp(heightAt(h, wx, wy) * 0.006, -0.15, 0.15);   // 高いところは明るく
           if (t === GREEN) { const hv = heightAt(h, wx, wy) / 0.12; if (hv - Math.floor(hv) < 0.07) sh *= 0.93; }
         }
         const o = (py * w + px) * 4;
@@ -689,11 +744,14 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     // クラブを自動で選ぶ
     if (lie === GREEN || (d < 22 && dist(ball.x, ball.y, H.gc.x, H.gc.y) < H.gr + 4 && (lie === FAIRWAY || lie === TEE))) club = PT;
     else {
+      // 高低差をおぎなった距離（上りは長く、下りは短く）で選ぶ
+      const dh = heightAt(H, H.pin.x, H.pin.y) - heightAt(H, ball.x, ball.y);
+      const de = Math.max(5, d + dh * (d > 60 ? 1.1 : 0.5));
       let best = 0, bd = Infinity;
       for (let i = 0; i < PT; i++) {
         if (i === 0 && lie !== TEE) continue;
         const c = carryOf(i);
-        const diff = c >= d ? c - d : (d - c) * 1.2;
+        const diff = c >= de ? c - de : (de - c) * 1.2;
         if (diff < bd) { bd = diff; best = i; }
       }
       club = best;
@@ -719,7 +777,8 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
     let tx = H.pin.x, ty = H.pin.y;
     if (club !== PT) {
-      const c = carryOf(club);
+      aim = Math.atan2(H.pin.y - ball.y, H.pin.x - ball.x);
+      const c = fullDist();
       if (d > c * 1.08) {
         // ボールからクラブの飛距離だけ先の、中心線の上をねらう
         const p0 = pathInfo(H, ball.x, ball.y).s;
@@ -853,6 +912,8 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     }
     return { pts, land: pts[pts.length - 1] };
   }
+  // フルショットで落ちる所までの距離（高低差こみ）
+  function fullDist() { const l = predict(1).land; return dist(ball.x, ball.y, l.x, l.y); }
   function landAngle() {
     const l = predict(1).land;
     return Math.atan2(l.y - ball.y, l.x - ball.x);
@@ -1069,7 +1130,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     scores[holeIdx] = score;
     updateHud();
     const rel = score - H.par;
-    if (holeIdx + 1 < HOLES) store.set('save', JSON.stringify({ scores, swing: opts.swing, wind: opts.wind }));
+    if (holeIdx + 1 < HOLES) store.set('save', JSON.stringify({ scores, swing: opts.swing, wind: opts.wind, course: opts.course }));
     else store.del('save');
     state = 'card';
     const good = rel < 0 || score === 1;
@@ -1388,7 +1449,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     for (let v = 0.25; v <= 1.001; v += 0.25) ctx.fillRect(X(v) - 0.5, g.y, 1, g.h);
     // ピンまでの目安
     const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
-    const full = club === PT ? putMax : carryOf(club);
+    const full = club === PT ? putMax : fullDist();
     const ratio = d / full;
     if (ratio < 1.1) {
       const x = X(ratio);
@@ -1431,18 +1492,31 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     ctx.globalAlpha = 1;
   }
   function drawIntro() {
-    const a = clamp(Math.min(introT / 0.3, (3 - introT) / 0.4), 0, 1);
+    const a = clamp(Math.min(introT / 0.3, (introLen() - introT) / 0.4), 0, 1);
     ctx.globalAlpha = a;
-    const w = Math.min(W - 40, 320), h = 92, x = (W - w) / 2, y = Hh / 2 - h / 2;
+    ctx.font = '13px DotGothic16, monospace';
+    const noteLines = wrapText(H.note, Math.min(W - 60, 300));
+    const w = Math.min(W - 40, 320), h = 92 + noteLines.length * 18 + (noteLines.length ? 6 : 0), x = (W - w) / 2, y = Hh / 2 - h / 2;
     panel(x, y, w, h);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe066'; ctx.font = '28px DotGothic16, monospace';
     ctx.fillText(`HOLE ${holeIdx + 1}`, W / 2, y + 36);
     ctx.fillStyle = '#ffffff'; ctx.font = '17px DotGothic16, monospace';
-    ctx.fillText(`パー${H.par}   ${Math.round(H.total)} ヤード`, W / 2, y + 62);
+    const dh = heightAt(H, H.gc.x, H.gc.y) - heightAt(H, H.tee.x, H.tee.y);
+    ctx.fillText(`パー${H.par}   ${Math.round(H.total)} ヤード${Math.abs(dh) >= 6 ? `  ${dh > 0 ? '↑' : '↓'}${Math.round(Math.abs(dh))}y` : ''}`, W / 2, y + 62);
+    ctx.fillStyle = '#c8e0c0'; ctx.font = '13px DotGothic16, monospace';
+    noteLines.forEach((l, i) => ctx.fillText(l, W / 2, y + 84 + i * 18));
     ctx.fillStyle = '#a8d0a0'; ctx.font = '12px DotGothic16, monospace';
-    ctx.fillText('タップで始める', W / 2, y + 82);
+    ctx.fillText('タップで始める', W / 2, y + h - 10);
     ctx.globalAlpha = 1;
+  }
+  const introLen = () => (H && H.note ? 5 : 3);
+  function wrapText(t, maxW) {
+    if (!t) return [];
+    const out = []; let cur = '';
+    for (const ch of t) { if (ctx.measureText(cur + ch).width > maxW && cur) { out.push(cur); cur = ch; } else cur += ch; }
+    if (cur) out.push(cur);
+    return out;
   }
   function drawBigMsg() {
     const m = bigMsg;
@@ -1461,7 +1535,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000 || 0);
     lastT = now;
-    if (state === 'intro') { introT += dt; if (introT > 3) endIntro(); }
+    if (state === 'intro') { introT += dt; if (introT > introLen()) endIntro(); }
     updateSwing(dt);
     holdRepeat(dt);
     if (state === 'fly') {
@@ -1633,7 +1707,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     const save = loadSave();
     const best = getBest();
     showOverlay(`<h1>ひだまりゴルフ</h1>
-      <p class="sub1">ひだまりカントリー倶楽部 9ホール・パー${PAR_TOTAL}</p>
+      <p class="sub1">ひだまりカントリー倶楽部</p>
       <ul class="rules">
         <li>コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ</li>
         <li><b>ショット</b>を押すとゲージが動く。もう一度押して<b>パワー</b>、戻ってくる針を<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右へ曲がる）</li>
@@ -1642,11 +1716,17 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
         ${isTouch ? '' : '<li>キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 球の高さ・スペース ショット・Esc メニュー</li>'}
       </ul>
       ${optRow('swing', 'スイング', SWINGS)}
+      ${optRow('course', 'コース', COURSES)}
+      <p class="bests" id="cdesc">${courseDesc()}</p>
       ${optRow('wind', '風', WINDS)}
       <p class="bests">この設定のベストスコア：<b id="tbest">${best || '—'}</b></p>
       ${save ? `<button class="go" data-act="continue">つづきから（HOLE ${save.scores.length + 1}）</button><br>` : ''}
       <button class="${save ? 'sub' : 'go'}" data-act="start">▶ ${save ? '最初から' : 'スタート'}</button>
       <p><a href="https://mo-kazuya.github.io/MyGame/">← ゲーム一覧へ</a></p>`);
+  }
+  function courseDesc() {
+    const c = COURSES[opts.course];
+    return `${c.desc}（9ホール・パー${c.holes.reduce((a, h) => a + h.par, 0)}）`;
   }
   let menuPrev = null;
   function openMenu() {
@@ -1670,11 +1750,12 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
       store.set(b.dataset.opt, b.dataset.val);
       for (const o of overlay.querySelectorAll(`[data-opt="${b.dataset.opt}"]`)) o.classList.toggle('on', o === b);
       const t = $('tbest'); if (t) t.textContent = getBest() || '—';
+      const cd = $('cdesc'); if (cd) cd.innerHTML = courseDesc();
       return;
     }
     const act = b.dataset.act;
-    if (act === 'start') newRound(null);
-    else if (act === 'continue') { const s = loadSave(); if (s) { opts.swing = s.swing; opts.wind = s.wind; } newRound(s); }
+    if (act === 'start') { useCourse(opts.course); newRound(null); }
+    else if (act === 'continue') { const s = loadSave(); if (s) { opts.swing = s.swing; opts.wind = s.wind; opts.course = s.course || 'hidamari'; useCourse(opts.course); } newRound(s); }
     else if (act === 'next') { holeIdx++; startHole(); }
     else if (act === 'close') closeMenu();
     else if (act === 'title') showTitle();
@@ -1689,7 +1770,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   showTitle();
   requestAnimationFrame((t) => { lastT = t; frame(t); });
   // テスト用
-  window.__golf = { get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
+  window.__golf = { get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
 })();
 
 </script>
