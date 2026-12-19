@@ -9,7 +9,7 @@
 <title>ひだまりゴルフ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1.0">
+<link rel="stylesheet" href="style.css?v=1.2">
 </head>
 <body>
 <div id="top">
@@ -21,7 +21,15 @@
   <span class="grow"></span>
   <button id="sound" title="音のオン・オフ">♪</button>
 </div>
-<div id="field"><canvas id="screen"></canvas></div>
+<div id="field"><canvas id="screen"></canvas>
+  <button id="spinBtn" class="hidden" title="球すじ（Q/E 曲げる・R/F 高さ）"><canvas id="spinMini"></canvas><span id="spinLbl">ふつう</span></button>
+  <div id="spinPop" class="hidden">
+    <div class="ttl">球すじ <span id="spinTxt">ふつう</span></div>
+    <canvas id="spinPad"></canvas>
+    <p>赤い点を動かして選ぶ。上＝高い球（すぐ止まる・木をこえる）、下＝低い球（風に強い・よく転がる）、左右＝そちらへ曲がる</p>
+    <div class="row"><button id="spinReset">ふつうにもどす</button><button id="spinOk">OK</button></div>
+  </div>
+</div>
 <div id="ctrl">
   <div class="grp club">
     <button id="clubPrev" aria-label="前のクラブ">◀</button>
@@ -35,6 +43,6 @@
   <button id="shot">ショット</button>
 </div>
 <div id="overlay"></div>
-<script src="game.js?v=1.0"></script>
+<script src="game.js?v=1.2"></script>
 </body>
 </html>
