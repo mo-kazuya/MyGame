@@ -243,6 +243,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   const WIND_K = 0.85;    // 風 1m/s あたりの横向きの加速度（ヤード/秒²）
   const CURVE_K = 200;    // インパクトのずれ → 曲がり（ヤード/秒²）
   const JUST = 0.025;     // インパクトがこの範囲なら「ジャスト」
+  const ROLL_G = 21;      // 坂で転がる球にかかる加速度（傾き 1 あたり、ヤード/秒²）
   const CLUBS = [
     { id: '1W', name: 'ドライバー', carry: 230, loft: 13, keep: 0.42, curve: 1.25 },
     { id: '3W', name: '3番ウッド', carry: 210, loft: 15, keep: 0.36, curve: 1.15 },
@@ -277,7 +278,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
 
   // ---- コース（ヤード単位。ティーが (0,0)、画面の上（y が負）へ進む） ----
   //   pts: コースの中心線（最後がグリーンの中心）  fw: フェアウェイの幅  fwStart: フェアウェイが始まる距離
-  //   green: グリーンの半径  slope: グリーンの傾き（ボールが転がる向きの加速度）
+  //   green: グリーンの半径  slope: グリーン全体の傾き（ボールが転がる向きの加速度。ほかに小さな起伏が乗る）
   //   bunkers: [x,y,半径]  water: [x,y,横半径,縦半径]  trees: [x,y,半径]
   const COURSE = [
     { par: 4, pts: [[0, 0], [0, -120], [5, -240], [25, -355]], fw: 42, green: 15, slope: [0.35, 0.2],
@@ -426,15 +427,85 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     const m = h.fw + h.rw * 1.3 + 50;
     h.bounds = { x0: Math.floor(x0 - m), y0: Math.floor(y0 - m), x1: Math.ceil(x1 + m), y1: Math.ceil(y1 + m) };
     h.view = { x0: x0 - h.fw - 20, y0: y0 - h.gr - 15, x1: x1 + h.fw + 20, y1: y1 + 15 };
-    // ピンの位置は毎回少し変わる
-    for (let t = 0; t < 40; t++) {
-      const a = rnd() * Math.PI * 2, r = h.gr * 0.55 * Math.sqrt(rnd());
+    buildHeights(h);
+    // ピンの位置は毎回少し変わる（なるべく平らなところに切る）
+    let bestPin = null, bestG = Infinity;
+    for (let t = 0; t < 60; t++) {
+      const a = rnd() * Math.PI * 2, r = h.gr * 0.6 * Math.sqrt(rnd());
       const px = h.gc.x + Math.cos(a) * r, py = h.gc.y + Math.sin(a) * r;
-      if (terrainAt(h, px, py) === GREEN && terrainAt(h, px, py + 3) === GREEN) { h.pin = { x: px, y: py }; break; }
+      if (terrainAt(h, px, py) !== GREEN || terrainAt(h, px, py + 3) !== GREEN) continue;
+      const g = gradAt(h, px, py), m = Math.hypot(g.x, g.y);
+      if (m < 0.03) { bestPin = { x: px, y: py }; break; }
+      if (m < bestG) { bestG = m; bestPin = { x: px, y: py }; }
     }
-    if (!h.pin) h.pin = { x: h.gc.x, y: h.gc.y };
+    h.pin = bestPin || { x: h.gc.x, y: h.gc.y };
     renderCourse(h);
     return h;
+  }
+
+  // ---- 起伏（アンジュレーション） ----
+  function mulberry(a) {
+    return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const smooth = (e0, e1, v) => { const t = clamp((v - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  // ホールごとに決まった丘とくぼみを置き、1 ヤードごとの高さの表を作る
+  function buildHeights(h) {
+    const r = mulberry(h.idx * 7919 + 17);
+    const hills = [];
+    const n = Math.round(h.total / 30) + 6;
+    for (let k = 0; k < n; k++) {
+      const sAlong = r() * h.total;
+      const g = h.segs.find((q) => sAlong <= q.s0 + q.len) || h.segs[h.segs.length - 1];
+      const t = sAlong - g.s0, side = (r() * 2 - 1) * 75;
+      hills.push({ x: g.ax + g.dx * t - g.dy * side, y: g.ay + g.dy * t + g.dx * side, a: (r() < 0.5 ? -1 : 1) * (1.2 + r() * 3.6), rad: 16 + r() * 34 });
+    }
+    for (const w of h.water) hills.push({ x: w.x, y: w.y, a: -2.5, rad: Math.max(w.rx, w.ry) * 1.3 });
+    const gbumps = [];
+    const gn = 2 + Math.floor(r() * 2);
+    for (let k = 0; k < gn; k++) {
+      const a = r() * Math.PI * 2, d = h.gr * 0.65 * Math.sqrt(r());
+      gbumps.push({ x: h.gc.x + Math.cos(a) * d, y: h.gc.y + Math.sin(a) * d, a: (r() < 0.5 ? -1 : 1) * (0.15 + r() * 0.2), rad: h.gr * (0.3 + r() * 0.25) });
+    }
+    const ph = r() * 6;
+    const hillAt = (x, y) => {
+      let v = 1.2 * Math.sin(x * 0.021 + ph) * Math.sin(y * 0.017 + ph * 2);
+      for (const b of hills) { const dx = x - b.x, dy = y - b.y, d2 = dx * dx + dy * dy, r2 = b.rad * b.rad; if (d2 < r2 * 9) v += b.a * Math.exp(-d2 / r2); }
+      return v;
+    };
+    const gBase = hillAt(h.gc.x, h.gc.y), tBase = hillAt(h.tee.x, h.tee.y);
+    const heightFn = (x, y) => {
+      let v = hillAt(x, y);
+      // ティーは平らに
+      const td = dist(x, y, h.tee.x, h.tee.y);
+      if (td < 14) v += (tBase - v) * smooth(14, 7, td);
+      // グリーン：全体の傾き＋小さな起伏
+      const gd = dist(x, y, h.gc.x, h.gc.y);
+      if (gd < h.gr + 10) {
+        let gv = gBase - (h.slope.x * (x - h.gc.x) + h.slope.y * (y - h.gc.y)) / ROLL_G;
+        for (const b of gbumps) { const dx = x - b.x, dy = y - b.y; gv += b.a * Math.exp(-(dx * dx + dy * dy) / (b.rad * b.rad)); }
+        v += (gv - v) * smooth(h.gr + 10, h.gr + 1, gd);
+      }
+      // バンカーは少しくぼむ
+      for (const b of h.bunkers) { const d = dist(x, y, b.x, b.y); if (d < b.r * 1.4) v -= 0.5 * smooth(b.r * 1.4, b.r * 0.6, d); }
+      return v;
+    };
+    const B = h.bounds, gw = B.x1 - B.x0 + 1, gh = B.y1 - B.y0 + 1;
+    const grid = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) grid[j * gw + i] = heightFn(B.x0 + i, B.y0 + j);
+    h.hg = { grid, gw, gh, x0: B.x0, y0: B.y0 };
+  }
+  function heightAt(h, x, y) {
+    const g = h.hg;
+    const fx = clamp(x - g.x0, 0, g.gw - 1.001), fy = clamp(y - g.y0, 0, g.gh - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+    const o = j * g.gw + i, a = g.grid;
+    return (a[o] * (1 - u) + a[o + 1] * u) * (1 - v) + (a[o + g.gw] * (1 - u) + a[o + g.gw + 1] * u) * v;
+  }
+  const GR = { x: 0, y: 0 };
+  function gradAt(h, x, y) {
+    GR.x = (heightAt(h, x + 0.5, y) - heightAt(h, x - 0.5, y));
+    GR.y = (heightAt(h, x, y + 0.5) - heightAt(h, x, y - 0.5));
+    return GR;
   }
 
   // 中心線までの距離 d と、中心線にそった距離 s
@@ -519,8 +590,15 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
           default: col = COLORS.ob; amp = 14;
         }
         const k = (n - 0.5) * amp;
+        // 起伏の陰（左上から光）。グリーンは小さな起伏も見えるよう強めに、等高線も引く
+        let sh = 1;
+        if (t !== WATER) {
+          const g = gradAt(h, wx, wy);
+          sh = 1 + clamp((g.x + g.y) * (t === GREEN ? 5 : 1.6), -0.2, 0.2);
+          if (t === GREEN) { const hv = heightAt(h, wx, wy) / 0.12; if (hv - Math.floor(hv) < 0.07) sh *= 0.93; }
+        }
         const o = (py * w + px) * 4;
-        data[o] = col[0] + k; data[o + 1] = col[1] + k; data[o + 2] = col[2] + k * 0.6; data[o + 3] = 255;
+        data[o] = (col[0] + k) * sh; data[o + 1] = (col[1] + k) * sh; data[o + 2] = (col[2] + k * 0.6) * sh; data[o + 3] = 255;
       }
     }
     c.putImageData(img, 0, 0);
@@ -764,9 +842,12 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     let x = ball.x, y = ball.y, z = 0, { vx, vy, vz } = L;
     const pts = [{ x, y, z }];
     const dt = 1 / 30;
+    let g0 = heightAt(H, x, y);
     for (let i = 0; i < 600; i++) {
       vx += L.cx * dt; vy += L.cy * dt; vz -= G * dt;
-      x += vx * dt; y += vy * dt; z += vz * dt;
+      x += vx * dt; y += vy * dt;
+      const g1 = heightAt(H, x, y);
+      z += vz * dt - (g1 - g0); g0 = g1;
       if (z <= 0) { const f = (z - vz * dt) / (vz * dt) * -1; pts.push({ x: x - vx * dt * (1 - f), y: y - vy * dt * (1 - f), z: 0 }); break; }
       pts.push({ x, y, z });
     }
@@ -827,7 +908,9 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     if (b.z > 0 || b.vz > 0) {
       b.vx += (wind.x * b.wm + b.cx) * dt; b.vy += (wind.y * b.wm + b.cy) * dt;
       b.vz -= G * dt;
-      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      const g0 = heightAt(H, b.x, b.y);
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      b.z += b.vz * dt - (heightAt(H, b.x, b.y) - g0);   // z は地面からの高さ
       // 木に当たる
       for (const t of H.trees) {
         if (b.hitTree === t || b.z > t.h) continue;
@@ -851,7 +934,11 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     if (t === WATER) { inWater(); return; }
     if (t === OB) { outOfBounds(); return; }
     let sp = Math.hypot(b.vx, b.vy);
-    if (t === GREEN && sp > 0.02) { b.vx += H.slope.x * dt; b.vy += H.slope.y * dt; sp = Math.hypot(b.vx, b.vy); }
+    if (t !== BUNKER && sp > 0.02) {
+      // 坂を転がる
+      const g = gradAt(H, b.x, b.y);
+      b.vx -= g.x * ROLL_G * dt; b.vy -= g.y * ROLL_G * dt; sp = Math.hypot(b.vx, b.vy);
+    }
     // カップ
     const dc = dist(b.x, b.y, H.pin.x, H.pin.y);
     if (dc < 0.25 && sp < 4) { holeOut(); return; }
@@ -883,6 +970,9 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     }
     const keep = b.first ? CLUBS[lastShot.club].keep * b.km * (t === GREEN ? 0.5 : t === ROUGH ? 0.45 : 1) : 0.7;
     b.vx *= keep; b.vy *= keep;
+    // 坂に落ちると、下りのほうへはねる
+    const gl = gradAt(H, b.x, b.y);
+    b.vx -= gl.x * impact * 0.8; b.vy -= gl.y * impact * 0.8;
     b.vz = impact * LIE[t].rest;
     if (b.vz < 2.5) b.vz = 0; else b.z = 0.001;
     if (b.first && t !== OB) burst(b.x, b.y, t === GREEN ? '#c0f0a0' : '#80c060', 5, 3);
@@ -1090,7 +1180,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     const b = H.bounds;
     ctx.imageSmoothingEnabled = cam.s * dpr < PX;
     ctx.drawImage(H.img, SX(b.x0), SY(b.y0), (b.x1 - b.x0) * cam.s, (b.y1 - b.y0) * cam.s);
-    if (cam.s > 5) drawSlope();
+    if (cam.s > 3) drawSlope();
     drawPin();
     if (state === 'aim' || state === 'swing') drawAim();
     drawBall();
@@ -1102,28 +1192,30 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     if (bigMsg) drawBigMsg();
   }
   function drawSlope() {
-    // グリーンの傾き：流れる矢印
-    const s = H.slope, m = Math.hypot(s.x, s.y);
-    if (m < 0.01) return;
-    const ux = s.x / m, uy = s.y / m;
+    // グリーンの傾き：下りの向きに流れる矢印（長いほど急）
     const t = performance.now() / 1000;
     ctx.save();
-    ctx.beginPath(); ctx.arc(SX(H.gc.x), SY(H.gc.y), H.gr * cam.s * 0.98, 0, Math.PI * 2); ctx.clip();
-    ctx.strokeStyle = `rgba(255,255,255,${clamp((cam.s - 5) / 10, 0, 0.35)})`;
-    ctx.lineWidth = Math.max(1, cam.s * 0.08);
-    const step = 3.5, sh = (t * m * 3) % step;
+    ctx.beginPath(); ctx.arc(SX(H.gc.x), SY(H.gc.y), H.gr * cam.s * 1.02, 0, Math.PI * 2); ctx.clip();
+    const alpha = clamp((cam.s - 3) / 6, 0, 0.75);
+    ctx.lineWidth = Math.max(1.5, cam.s * 0.09);
+    const step = 2.5;
     for (let gy = -H.gr; gy <= H.gr; gy += step) {
       for (let gx = -H.gr; gx <= H.gr; gx += step) {
-        // 傾きの向きに流す
-        const along = gx * ux + gy * uy, side = -gx * uy + gy * ux;
-        const a2 = ((along + sh) % (H.gr * 2 + step)) - H.gr;
-        const x = H.gc.x + ux * a2 - uy * side, y = H.gc.y + uy * a2 + ux * side;
-        const L = 0.7 * Math.min(1.6, m * 2);
-        const hx = x + ux * L, hy = y + uy * L;
+        const cx = H.gc.x + gx, cy = H.gc.y + gy;
+        if (terrainAt(H, cx, cy) !== GREEN) continue;
+        const g = gradAt(H, cx, cy), m = Math.hypot(g.x, g.y);
+        if (m < 0.004) continue;
+        const ux = -g.x / m, uy = -g.y / m;
+        const L = 0.35 + Math.min(1, m * 22);         // 矢印の長さ
+        const ph = ((t * (0.4 + m * 25) + (gx * 0.37 + gy * 0.61)) % 1);
+        const off = (ph - 0.5) * 0.8;
+        const x = cx + ux * off, y = cy + uy * off;
+        ctx.strokeStyle = `rgba(255,255,255,${alpha * (1 - Math.abs(ph - 0.5) * 1.6)})`;
         ctx.beginPath();
-        ctx.moveTo(SX(x - ux * L - uy * L * 0.8), SY(y - uy * L + ux * L * 0.8));
-        ctx.lineTo(SX(hx), SY(hy));
-        ctx.lineTo(SX(x - ux * L + uy * L * 0.8), SY(y - uy * L - ux * L * 0.8));
+        ctx.moveTo(SX(x - ux * L), SY(y - uy * L)); ctx.lineTo(SX(x + ux * L), SY(y + uy * L));
+        ctx.moveTo(SX(x + ux * L - (ux + uy) * 0.4), SY(y + uy * L - (uy - ux) * 0.4));
+        ctx.lineTo(SX(x + ux * L), SY(y + uy * L));
+        ctx.lineTo(SX(x + ux * L - (ux - uy) * 0.4), SY(y + uy * L - (uy + ux) * 0.4));
         ctx.stroke();
       }
     }
@@ -1242,9 +1334,11 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
       panel(R * 2 + 18, 8, w, 46);
       ctx.fillStyle = '#ffe066'; ctx.fillText(lines[0], R * 2 + 26, 26);
       ctx.fillStyle = lie === BUNKER ? '#ffe0a0' : lie === ROUGH ? '#d0e8b0' : '#ffffff'; ctx.fillText(lines[1], R * 2 + 26, 46);
-      if (club === PT && cam.s > 5) {
-        const m = Math.hypot(H.slope.x, H.slope.y);
-        const st = `傾き：${m > 0.45 ? '強め' : m > 0.25 ? 'ふつう' : 'ゆるい'}（矢印の向きに転がる）`;
+      {
+        const dh = heightAt(H, H.pin.x, H.pin.y) - heightAt(H, ball.x, ball.y);
+        const lim = club === PT ? 0.05 : 0.5;
+        const ud = Math.abs(dh) < lim ? 'ほぼ平ら' : `${dh > 0 ? (club === PT ? '上り' : '打ち上げ') : (club === PT ? '下り' : '打ち下ろし')} ${Math.abs(dh).toFixed(1)}y`;
+        const st = `ピンとの高低差：${ud}${club === PT && cam.s > 5 ? '（矢印＝下り）' : ''}`;
         ctx.font = '12px DotGothic16, monospace';
         panel(R * 2 + 18, 58, ctx.measureText(st).width + 16, 22);
         ctx.fillStyle = '#c8e0c0'; ctx.fillText(st, R * 2 + 26, 74);
