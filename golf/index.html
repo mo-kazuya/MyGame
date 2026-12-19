@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#173a22">
+<title>ひだまりゴルフ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1.5">
+</head>
+<body>
+<div id="top">
+  <button id="menu" title="メニュー（Esc）">≡</button>
+  <div class="stat"><span class="lbl">ホール</span><b id="hole">1/9</b></div>
+  <div class="stat"><span class="lbl">パー</span><b id="par">4</b></div>
+  <div class="stat"><span class="lbl">打数</span><b id="strokes">0</b></div>
+  <div class="stat"><span class="lbl">トータル</span><b id="total">±0</b></div>
+  <span class="grow"></span>
+  <button id="sound" title="音のオン・オフ">♪</button>
+</div>
+<div id="field"><canvas id="screen"></canvas>
+  <button id="spinBtn" class="hidden" title="球すじ（Q/E 曲げる・R/F 高さ）"><canvas id="spinMini"></canvas><span id="spinLbl">ふつう</span></button>
+  <div id="spinPop" class="hidden">
+    <div class="ttl">球すじ <span id="spinTxt">ふつう</span></div>
+    <canvas id="spinPad"></canvas>
+    <p>赤い点を動かして選ぶ。上＝高い球（すぐ止まる・木をこえる）、下＝低い球（風に強い・よく転がる）、左右＝そちらへ曲がる</p>
+    <div class="row"><button id="spinReset">ふつうにもどす</button><button id="spinOk">OK</button></div>
+  </div>
+</div>
+<div id="ctrl">
+  <div class="grp club">
+    <button id="clubPrev" aria-label="前のクラブ">◀</button>
+    <div id="clubBox"><b id="clubName">1W</b><span id="clubDist">230y</span></div>
+    <button id="clubNext" aria-label="次のクラブ">▶</button>
+  </div>
+  <div class="grp aim">
+    <button id="aimL" aria-label="左に向ける">↺</button>
+    <button id="aimR" aria-label="右に向ける">↻</button>
+  </div>
+  <button id="shot">ショット</button>
+</div>
+<div id="overlay"></div>
+<script src="game.js?v=1.6"></script>
+</body>
+</html>
