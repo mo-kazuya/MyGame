@@ -311,7 +311,7 @@
       return v;
     };
     const gBase = hillAt(h.gc.x, h.gc.y), tBase = hillAt(h.tee.x, h.tee.y);
-    const heightFn = (x, y) => {
+    const heightFn0 = (x, y) => {
       let v = hillAt(x, y);
       // ティーは平らに
       const td = dist(x, y, h.tee.x, h.tee.y);
@@ -325,6 +325,34 @@
       }
       // バンカーは少しくぼむ
       for (const b of h.bunkers) { const d = dist(x, y, b.x, b.y); if (d < b.r * 1.4) v -= 0.5 * smooth(b.r * 1.4, b.r * 0.6, d); }
+      return v;
+    };
+    // 池の水面は平らに（ふちのいちばん低いところ）。まわりはなだらかな岸に。島は水面より上に
+    const pools = h.water.map((w) => {
+      let m = Infinity;
+      for (let k = 0; k < 36; k++) { const a = k / 36 * Math.PI * 2; m = Math.min(m, heightFn0(w.x + Math.cos(a) * w.rx * 1.1, w.y + Math.sin(a) * w.ry * 1.1)); }
+      const level = m - 0.3;
+      let lift = 0;
+      if (w.ir) {
+        let lo = Infinity;
+        for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; for (const r of [0, w.ir * 0.5, w.ir]) lo = Math.min(lo, heightFn0(w.x + Math.cos(a) * r, w.y + Math.sin(a) * r)); }
+        lift = Math.max(0, level + 0.6 - lo);
+      }
+      return { w, level, lift };
+    });
+    const heightFn = (x, y) => {
+      let v = heightFn0(x, y);
+      for (const { w, level, lift } of pools) {
+        const dx = (x - w.x) / w.rx, dy = (y - w.y) / w.ry, e = Math.sqrt(dx * dx + dy * dy);
+        if (e > 1.45) continue;
+        let t = smooth(1.02, 1.45, e);
+        if (w.ir) {
+          const d = dist(x, y, w.x, w.y), ti = smooth(w.ir + 3, w.ir, d);
+          t = Math.max(t, ti);
+          v += lift * ti;
+        }
+        v = level + (v - level) * t;
+      }
       return v;
     };
     const B = h.bounds, gw = B.x1 - B.x0 + 1, gh = B.y1 - B.y0 + 1;
@@ -465,6 +493,10 @@
       c.fillStyle = 'rgba(0,0,0,0.28)';
       c.beginPath(); c.ellipse(X(t.x + t.r * 0.35), Y(t.y + t.r * 0.35), t.r * PX, t.r * PX * 0.8, 0, 0, Math.PI * 2); c.fill();
     }
+    // 3D 用：木の葉を描く前の絵（木は 3D で立てて描く）
+    const base = document.createElement('canvas'); base.width = w; base.height = ht;
+    base.getContext('2d').drawImage(cv, 0, 0);
+    h.imgBase = base; h.treeList = trees;
     for (const t of trees) {
       const r = t.r * PX;
       c.fillStyle = t.dark ? '#1c4a22' : '#21602a';
@@ -476,9 +508,12 @@
     }
     // ティーマーカー
     const tl = { x: h.tee.x - h.teeDir.y * 4, y: h.tee.y + h.teeDir.x * 4 }, tr = { x: h.tee.x + h.teeDir.y * 4, y: h.tee.y - h.teeDir.x * 4 };
-    for (const m of [tl, tr]) {
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(X(m.x), Y(m.y), PX * 0.9, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#d03030'; c.beginPath(); c.arc(X(m.x), Y(m.y), PX * 0.55, 0, Math.PI * 2); c.fill();
+    h.teeMarks = [tl, tr];
+    for (const cc of [c]) {
+      for (const m of [tl, tr]) {
+        cc.fillStyle = '#fff'; cc.beginPath(); cc.arc(X(m.x), Y(m.y), PX * 0.9, 0, Math.PI * 2); cc.fill();
+        cc.fillStyle = '#d03030'; cc.beginPath(); cc.arc(X(m.x), Y(m.y), PX * 0.55, 0, Math.PI * 2); cc.fill();
+      }
     }
     h.img = cv;
   }
@@ -983,10 +1018,31 @@
 
   // ---- カメラ ----
   let W = 300, Hh = 300, dpr = 1;
+  // 3D 表示（WebGL が使えないときは上からの表示だけ）
+  const canvas3d = $('screen3d');
+  let R3 = null;
+  try { R3 = window.Golf3D ? window.Golf3D.create(canvas3d) : null; } catch (e) { R3 = null; }
+  let view3d = !!R3 && store.get('view', '3d') === '3d';
+  let r3Hole = null;
+  const cam3 = { e: [0, 0, 0], t: [0, 0, 0], init: false };
+  function applyView() {
+    field.classList.toggle('v3d', view3d);
+    canvas3d.style.display = view3d ? 'block' : 'none';
+    const vb = $('view');
+    vb.style.display = R3 ? '' : 'none';
+    vb.textContent = view3d ? '上' : '3D';
+    vb.title = view3d ? '上から見る表示にする（V）' : 'プレーヤー視点の 3D 表示にする（V）';
+    cam3.init = false;
+  }
+  function toggleView() {
+    if (!R3) return;
+    view3d = !view3d; store.set('view', view3d ? '3d' : '2d'); applyView();
+  }
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     W = field.clientWidth; Hh = field.clientHeight;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(Hh * dpr);
+    if (R3) R3.resize(W, Hh, dpr);
   }
   window.addEventListener('resize', resize);
   function fitView(v, pad) {
@@ -1020,6 +1076,54 @@
     const k = 1 - Math.exp(-dt * (state === 'fly' ? 5 : 3.5));
     cam.x += (camT.x - cam.x) * k; cam.y += (camT.y - cam.y) * k;
     cam.s *= Math.pow(camT.s / cam.s, k);
+    if (view3d) updateCam3(dt);
+  }
+  // 3D のカメラ：ねらうときはボールのうしろ、飛んでいる間はボールを追いかける
+  const gh = (x, y) => heightAt(H, x, y);
+  function cam3Goal() {
+    if (state === 'intro' || state === 'title') {
+      const d = H.teeDir, mid = pointAlong(H.total * 0.55);
+      return { e: [H.tee.x - d.x * 45, H.tee.y - d.y * 45, gh(H.tee.x, H.tee.y) + 55], t: [mid.x, mid.y, gh(mid.x, mid.y)], k: 2 };
+    }
+    if (state === 'aim' || state === 'swing' || state === 'menu' || state === 'card') {
+      const dx = Math.cos(aim), dy = Math.sin(aim), g = gh(ball.x, ball.y);
+      // ボールのうしろ上から。ボールが画面の下のほう（中心から 14° 下）に見える角度で前を向く
+      let back = club === PT ? 3.2 : 9, up = club === PT ? 1.5 : 4.5;
+      if (club !== PT) {
+        // 落ちるあたりが丘のかげにならない高さまで上がる
+        const L = Math.min(carryOf(club), dist(ball.x, ball.y, H.pin.x, H.pin.y) + 10);
+        const lx = ball.x + dx * L, ly = ball.y + dy * L, gL = gh(lx, ly) + 0.5;
+        let need = g + up;
+        for (let s2 = 10; s2 < L - 5; s2 += 5) {
+          const f = (s2 + back) / (L + back);
+          const gs = gh(ball.x + dx * s2, ball.y + dy * s2) + 1;
+          need = Math.max(need, (gs - gL * f) / (1 - f));
+        }
+        up = clamp(need - g, 4.5, 30);
+        back = Math.max(9, up * 2);
+      }
+      const ex = ball.x - dx * back, ey = ball.y - dy * back, eh = g + up;
+      const pitch = Math.atan2(up, back) - 14 * Math.PI / 180;
+      return { e: [ex, ey, eh], t: [ex + dx * Math.cos(pitch) * 50, ey + dy * Math.cos(pitch) * 50, eh - Math.sin(pitch) * 50], k: 5 };
+    }
+    // 飛んでいる・転がっている：打った向きのうしろから追う
+    const from = shotFrom || ball;
+    let dx = ball.x - from.x, dy = ball.y - from.y, l = Math.hypot(dx, dy);
+    if (l < 3) { dx = Math.cos(aim); dy = Math.sin(aim); l = 1; }
+    dx /= l; dy /= l;
+    const bh = gh(ball.x, ball.y) + ball.z;
+    const back = lastShot && lastShot.putt ? 4 : 16, up = lastShot && lastShot.putt ? 1.8 : 6;
+    const ex = ball.x - dx * back, ey = ball.y - dy * back;
+    return { e: [ex, ey, Math.max(gh(ex, ey) + up, bh + up * 0.5)], t: [ball.x, ball.y, bh], k: lastShot && lastShot.putt ? 4 : 2.5 };
+  }
+  function updateCam3(dt) {
+    const g = cam3Goal();
+    if (!cam3.init) { cam3.e = g.e.slice(); cam3.t = g.t.slice(); cam3.init = true; }
+    const k = 1 - Math.exp(-dt * g.k), kt = 1 - Math.exp(-dt * g.k * 2.5);
+    for (let i = 0; i < 3; i++) { cam3.e[i] += (g.e[i] - cam3.e[i]) * k; cam3.t[i] += (g.t[i] - cam3.t[i]) * kt; }
+    // 地面にもぐらない
+    const gr = gh(cam3.e[0], cam3.e[1]) + 0.8;
+    if (cam3.e[2] < gr) cam3.e[2] = gr;
   }
   const SX = (x) => (x - cam.x) * cam.s + W / 2;
   const SY = (y) => (y - cam.y) * cam.s + Hh / 2;
@@ -1029,6 +1133,7 @@
   // ---- 描画 ----
   function draw() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (view3d && H) { draw3d(); return; }
     ctx.fillStyle = '#1f4a28'; ctx.fillRect(0, 0, W, Hh);
     if (!H) return;
     const b = H.bounds;
@@ -1157,6 +1262,164 @@
     }
     ctx.globalAlpha = 1;
   }
+  // ---- 3D 表示の描画（地面と木は WebGL、ボール・旗・線は 2D で上に重ねる） ----
+  const P3 = (x, y, z) => R3.project(x, y, gh(x, y) + (z || 0));
+  function draw3d() {
+    if (r3Hole !== H) { R3.setHole(H, heightAt); r3Hole = H; cam3.init = false; }
+    if (!cam3.init) updateCam3(0);
+    R3.setCamera(cam3.e, cam3.t);
+    R3.render();
+    ctx.clearRect(0, 0, W, Hh);
+    if (club === PT || dist(cam3.e[0], cam3.e[1], H.gc.x, H.gc.y) < 60) drawSlope3d();
+    drawTee3d();
+    drawPin3d();
+    if (state === 'aim' || state === 'swing') drawAim3d();
+    drawBall3d();
+    drawParticles3d();
+    drawHud();
+    if (state === 'swing' || state === 'aim') drawGauge();
+    drawPopups();
+    if (state === 'intro') drawIntro();
+    if (bigMsg) drawBigMsg();
+  }
+  function line3d(pts, close) {
+    ctx.beginPath();
+    let pen = false;
+    for (const q of pts) { if (!q) { pen = false; continue; } pen ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); pen = true; }
+    if (close) ctx.closePath();
+  }
+  function drawSlope3d() {
+    const t = performance.now() / 1000;
+    ctx.lineWidth = 1.5;
+    const step = 2;
+    for (let gy = -H.gr; gy <= H.gr; gy += step) {
+      for (let gx = -H.gr; gx <= H.gr; gx += step) {
+        const cx = H.gc.x + gx, cy = H.gc.y + gy;
+        if (terrainAt(H, cx, cy) !== GREEN) continue;
+        const g = gradAt(H, cx, cy), m = Math.hypot(g.x, g.y);
+        if (m < 0.004) continue;
+        const ux = -g.x / m, uy = -g.y / m;
+        const L = 0.3;
+        const ph = ((t * (0.4 + m * 25) + (gx * 0.37 + gy * 0.61)) % 1);
+        const off = (ph - 0.5) * 0.6;
+        const x = cx + ux * off, y = cy + uy * off;
+        const a = P3(x - ux * L, y - uy * L, 0.02), b = P3(x + ux * L, y + uy * L, 0.02);
+        if (!a || !b || b.d > 40 || b.d < 2) continue;
+        // 画面の上で同じくらいの大きさの矢印（急なほど長い）
+        let vx = b.x - a.x, vy = b.y - a.y; const vl = Math.hypot(vx, vy) || 1; vx /= vl; vy /= vl;
+        const len = clamp(m * 500, 6, 16), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        const hx = mx + vx * len / 2, hy = my + vy * len / 2;
+        ctx.strokeStyle = `rgba(255,255,255,${0.75 * clamp(1.2 - b.d / 35, 0, 1) * (1 - Math.abs(ph - 0.5) * 1.6)})`;
+        ctx.beginPath(); ctx.moveTo(mx - vx * len / 2, my - vy * len / 2); ctx.lineTo(hx, hy);
+        ctx.moveTo(hx - vx * 4 - vy * 3, hy - vy * 4 + vx * 3); ctx.lineTo(hx, hy); ctx.lineTo(hx - vx * 4 + vy * 3, hy - vy * 4 - vx * 3); ctx.stroke();
+      }
+    }
+  }
+  function drawTee3d() {
+    for (const m of H.teeMarks) {
+      const q = P3(m.x, m.y, 0.15);
+      if (!q || q.d > 150) continue;
+      const r = Math.max(1.5, q.s * 0.15);
+      ctx.fillStyle = '#d03030'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(q.x - r * 0.3, q.y - r * 0.3, r * 0.35, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  function drawPin3d() {
+    const g = P3(H.pin.x, H.pin.y, 0);
+    if (!g) return;
+    // カップ
+    const cup = [];
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; cup.push(P3(H.pin.x + Math.cos(a) * 0.12, H.pin.y + Math.sin(a) * 0.12, 0.01)); }
+    if (cup.every(Boolean)) { ctx.fillStyle = '#10200c'; line3d(cup, true); ctx.fill(); }
+    if (state === 'holed' && ball.hidden) return;
+    const top = P3(H.pin.x, H.pin.y, 2.4);
+    if (!top) return;
+    // 遠くても見えるように少し太く・大きく
+    const ph = Math.max(14, g.y - top.y);
+    const tx = g.x, ty = g.y - ph;
+    ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = Math.max(1.5, g.s * 0.03);
+    ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(tx, ty); ctx.stroke();
+    const fl = ph * 0.4, wave = Math.sin(performance.now() / 150) * ph * 0.03;
+    ctx.fillStyle = '#e83a3a';
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + fl, ty + ph * 0.13 + wave); ctx.lineTo(tx, ty + ph * 0.26); ctx.closePath(); ctx.fill();
+    // 遠いときは距離の札
+    const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+    if (d > 25 && (state === 'aim' || state === 'swing')) {
+      const label = `ピン ${yd(d)}`;
+      ctx.font = '12px DotGothic16, monospace'; ctx.textAlign = 'center';
+      const lw = ctx.measureText(label).width + 8;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(tx - lw / 2, ty - 20, lw, 16);
+      ctx.fillStyle = '#ffffff'; ctx.fillText(label, tx, ty - 8);
+    }
+  }
+  function drawAim3d() {
+    const pr = aimTarget();
+    ctx.save();
+    if (club === PT) {
+      const n = 16, pts = [];
+      for (let i = 0; i <= n; i++) pts.push(P3(ball.x + (pr.x - ball.x) * i / n, ball.y + (pr.y - ball.y) * i / n, 0.03));
+      ctx.setLineDash([6, 6]); ctx.lineDashOffset = -performance.now() / 40;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2;
+      line3d(pts); ctx.stroke(); ctx.setLineDash([]);
+      const t = P3(pr.x, pr.y, 0.03);
+      if (t) { ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.arc(t.x, t.y, Math.max(3, t.s * 0.12), 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      return;
+    }
+    // 球の通り道（空中）と、地面の上の線
+    const air = [], gnd = [];
+    let g0 = gh(ball.x, ball.y);
+    for (const q of pr.pts) { air.push(P3(q.x, q.y, q.z)); gnd.push(P3(q.x, q.y, 0.05)); }
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 7]); ctx.lineDashOffset = -performance.now() / 40;
+    line3d(gnd); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,240,150,0.6)'; ctx.lineWidth = 2;
+    line3d(air); ctx.stroke();
+    // 落ちる所の丸
+    const L = pr.land, ring = [];
+    for (let k = 0; k <= 24; k++) { const a = k / 24 * Math.PI * 2; ring.push(P3(L.x + Math.cos(a) * 4, L.y + Math.sin(a) * 4, 0.1)); }
+    ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2;
+    line3d(ring); ctx.stroke();
+    const c = P3(L.x, L.y, 0.1);
+    if (c) {
+      const lt = terrainAt(H, L.x, L.y);
+      const label = `${LIE[lt].name} ${yd(dist(ball.x, ball.y, L.x, L.y))}`;
+      ctx.font = '13px DotGothic16, monospace'; ctx.textAlign = 'center';
+      const lw = ctx.measureText(label).width + 10, ly = c.y - Math.max(10, c.s * 4) - 6;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(c.x - lw / 2, ly - 14, lw, 18);
+      ctx.fillStyle = lt === WATER || lt === OB ? '#ff9a8a' : lt === BUNKER ? '#ffe0a0' : '#ffffff';
+      ctx.fillText(label, c.x, ly);
+    }
+    ctx.restore();
+  }
+  function drawBall3d() {
+    if (trail.length > 1) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2;
+      line3d(trail.map((p) => P3(p.x, p.y, p.z)).concat(ball.hidden ? [] : [P3(ball.x, ball.y, ball.z)])); ctx.stroke();
+    }
+    if (ball.hidden) return;
+    const sh = P3(ball.x, ball.y, 0.01), b = P3(ball.x, ball.y, ball.z + 0.05);
+    if (!b) return;
+    const r = Math.max(2.5, b.s * 0.09);
+    if (sh) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(sh.x, sh.y, Math.max(2, sh.s * 0.06), Math.max(1, sh.s * 0.03), 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+    // 遠くの球は目印をつける
+    if (r < 3.5 && state === 'fly') { ctx.strokeStyle = 'rgba(255,240,150,0.8)'; ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  function drawParticles3d() {
+    for (const p of particles) {
+      const q = P3(p.x, p.y, p.z);
+      if (!q) continue;
+      ctx.globalAlpha = clamp(1 - p.t / p.life, 0, 1);
+      ctx.fillStyle = p.color;
+      const s = clamp(q.s * 0.25, 2, 8);
+      ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
+    }
+    ctx.globalAlpha = 1;
+  }
   function panel(x, y, w, h) {
     ctx.fillStyle = 'rgba(8,24,12,0.72)'; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
@@ -1210,9 +1473,16 @@
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(H.img, x0 + (b.x0 - v.x0) * sc, y0 + (b.y0 - v.y0) * sc, (b.x1 - b.x0) * sc, (b.y1 - b.y0) * sc);
     const MX = (x) => x0 + (x - v.x0) * sc, MY = (y) => y0 + (y - v.y0) * sc;
-    // 見えている範囲
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
-    ctx.strokeRect(MX(WX(0)), MY(WY(0)), W / cam.s * sc, Hh / cam.s * sc);
+    if (view3d) {
+      // カメラの位置と向き
+      const ex = MX(cam3.e[0]), ey = MY(cam3.e[1]), a = Math.atan2(cam3.t[1] - cam3.e[1], cam3.t[0] - cam3.e[0]), L = 22, fa = 0.45;
+      ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(a - fa) * L, ey + Math.sin(a - fa) * L); ctx.lineTo(ex + Math.cos(a + fa) * L, ey + Math.sin(a + fa) * L); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      // 見えている範囲
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+      ctx.strokeRect(MX(WX(0)), MY(WY(0)), W / cam.s * sc, Hh / cam.s * sc);
+    }
     ctx.fillStyle = '#e83a3a'; ctx.fillRect(MX(H.pin.x) - 2, MY(H.pin.y) - 2, 4, 4);
     if (!ball.hidden) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(MX(ball.x), MY(ball.y), 2.5, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
@@ -1289,7 +1559,7 @@
     ctx.globalAlpha = a;
     ctx.font = '13px DotGothic16, monospace';
     const noteLines = wrapText(H.note, Math.min(W - 60, 300));
-    const w = Math.min(W - 40, 320), h = 92 + noteLines.length * 18 + (noteLines.length ? 6 : 0), x = (W - w) / 2, y = Hh / 2 - h / 2;
+    const w = Math.min(W - 40, 320), h = 92 + noteLines.length * 18 + (noteLines.length ? 6 : 0), x = (W - w) / 2, y = (view3d ? Hh * 0.66 : Hh / 2) - h / 2;
     panel(x, y, w, h);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe066'; ctx.font = '28px DotGothic16, monospace';
@@ -1442,6 +1712,7 @@
   $('clubNext').addEventListener('click', () => changeClub(1));
   $shot.addEventListener('pointerdown', (e) => { e.preventDefault(); swingPress(); });
   $('menu').addEventListener('click', () => openMenu());
+  $('view').addEventListener('click', () => { audio(); toggleView(); });
 
   // コースをタップ／ドラッグすると、そこへ向ける（スイング中はタップでスイング）
   let dragging = false;
@@ -1450,14 +1721,40 @@
     if (state === 'intro') { endIntro(); return; }
     if (state === 'swing') { swingPress(); return; }
     if (state !== 'aim') return;
-    dragging = true; canvas.setPointerCapture(e.pointerId);
-    aimAt(e);
+    dragging = { x: e.clientX, aim0: aim, moved: false }; canvas.setPointerCapture(e.pointerId);
+    if (!view3d) aimAt(e);
   });
-  canvas.addEventListener('pointermove', (e) => { if (dragging && state === 'aim') aimAt(e); });
-  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging || state !== 'aim') return;
+    if (!view3d) { aimAt(e); return; }
+    // 3D：横にドラッグすると向きを回す
+    const dx = e.clientX - dragging.x;
+    if (Math.abs(dx) > 6) dragging.moved = true;
+    if (dragging.moved) aim = dragging.aim0 + dx / W * R3.fov * (W / Hh) * (club === PT ? 0.35 : 0.7);
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    // 3D：タップしたところへ向ける
+    if (dragging && view3d && !dragging.moved && state === 'aim') aimAt(e);
+    dragging = false;
+  });
   canvas.addEventListener('pointercancel', () => { dragging = false; });
+  function pick3d(sx, sy) {
+    const { o, d } = R3.ray(sx, sy);
+    let t = 0.5, prev = null;
+    while (t < 1500) {
+      const x = o.x + d.x * t, y = o.y + d.y * t, hh = o.h + d.h * t;
+      if (hh <= gh(x, y)) return { x, y };
+      prev = t; t += Math.max(0.5, t * 0.02);
+    }
+    return null;
+  }
   function aimAt(e) {
     const r = canvas.getBoundingClientRect();
+    if (view3d) {
+      const p = pick3d(e.clientX - r.left, e.clientY - r.top);
+      if (p && dist(p.x, p.y, ball.x, ball.y) > 1) aim = Math.atan2(p.y - ball.y, p.x - ball.x);
+      return;
+    }
     const x = WX(e.clientX - r.left), y = WY(e.clientY - r.top);
     if (dist(x, y, ball.x, ball.y) < 1) return;
     aim = Math.atan2(y - ball.y, x - ball.x);
@@ -1472,6 +1769,7 @@
       return;
     }
     const k = e.key;
+    if (k === 'v' || k === 'V') { toggleView(); return; }
     if (k === ' ' || k === 'Enter') { e.preventDefault(); if (!e.repeat) swingPress(); return; }
     if (k === 'Escape') { e.preventDefault(); if (state === 'swing') cancelSwing(); else openMenu(); return; }
     const fine = e.shiftKey ? 0.2 : 1;
@@ -1506,7 +1804,7 @@
         <li><b>ショット</b>を押すとゲージが動く。もう一度押して<b>パワー</b>。針は右はしまで進んでから戻ってくるので、<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右へ曲がる）</li>
         <li>右下の<b>球すじ</b>ボタンで、左右に曲げたり、高い球・低い球を打てる（高い球は木をこえてすぐ止まる、低い球は風に強くよく転がる）</li>
         <li>左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は傾き</li>
-        ${isTouch ? '' : '<li>キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 球の高さ・スペース ショット・Esc メニュー</li>'}
+        ${isTouch ? '' : '<li>キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 球の高さ・スペース ショット・V 3D／上から・Esc メニュー</li>'}
       </ul>
       ${optRow('swing', 'スイング', SWINGS)}
       ${optRow('course', 'コース', COURSES)}
@@ -1561,6 +1859,7 @@
   });
 
   // ---- はじめ ----
+  applyView();
   resize();
   H = prepHole(0);
   ball = { x: H.tee.x, y: H.tee.y, z: 0, vx: 0, vy: 0, vz: 0 };
