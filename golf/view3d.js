@@ -11,16 +11,56 @@ window.Golf3D = (function () {
       vUv = aUv;
       vFog = clamp((distance(aPos, uEye) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
     }`;
+  // ディザ（4×4 の網目）で色の段数を減らし、むかしのゲーム機のような絵にする
+  const DITHER = `
+    float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+    float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+    vec3 posterize(vec3 c, float lv) { float d = bayer4(gl_FragCoord.xy); return floor(c * lv + d) / lv; }`;
   const FS = `
     precision mediump float;
     uniform sampler2D uTex; uniform vec4 uColor; uniform float uUseTex; uniform vec3 uFogColor; uniform float uAlphaTest;
     varying vec2 vUv; varying float vFog;
+    ${DITHER}
     void main() {
       vec4 c = uUseTex > 0.5 ? texture2D(uTex, vUv) : uColor;
       if (c.a < uAlphaTest) discard;
-      gl_FragColor = vec4(mix(c.rgb, uFogColor, vFog * vFog), 1.0);
+      // かすみは段々に（網目でつなぐ）
+      float f = floor(vFog * vFog * 6.0 + bayer4(gl_FragCoord.xy + 2.0)) / 6.0;
+      gl_FragColor = vec4(posterize(mix(c.rgb, uFogColor, f), 11.0), 1.0);
     }`;
-  const FOG = [0.79, 0.88, 0.92];
+  // 空：段々の青、ドットの雲、遠くの山
+  const SKY_VS = `
+    attribute vec2 aP; varying vec2 vP;
+    void main() { vP = aP; gl_Position = vec4(aP, 0.999, 1.0); }`;
+  const SKY_FS = `
+    precision mediump float;
+    uniform vec3 uF, uR, uU, uFogColor; uniform vec2 uTan;
+    varying vec2 vP;
+    ${DITHER}
+    float ridge(float a, float s) { return s * (0.5 + 0.3 * sin(a * 3.0 + s * 40.0) + 0.2 * sin(a * 7.0 + 1.3) + 0.12 * sin(a * 17.0 + s * 9.0)); }
+    void main() {
+      vec3 d = normalize(uF + uR * vP.x * uTan.x + uU * vP.y * uTan.y);
+      float e = d.y, a = atan(d.z, d.x);
+      float t = clamp(e / 0.45, 0.0, 1.0);
+      float band = floor(t * 7.0 + bayer4(gl_FragCoord.xy) * 0.9) / 7.0;
+      vec3 c = mix(uFogColor, vec3(0.16, 0.36, 0.82), sqrt(band));
+      // 雲（ドットのかたまり）
+      for (int i = 0; i < 7; i++) {
+        float fi = float(i);
+        float ca = fi * 0.9 + 0.4, ce = 0.07 + 0.05 * fract(fi * 0.618) + 0.04 * fract(fi * 0.37);
+        float da = mod(a - ca + 3.14159, 6.28318) - 3.14159;
+        float w = 0.16 + 0.08 * fract(fi * 0.73);
+        float q = (da / w) * (da / w) + ((e - ce) / 0.025) * ((e - ce) / 0.025);
+        float lump = 0.25 * sin(da * 40.0 + fi);
+        if (e > ce - 0.008 && q < 1.0 + lump) c = (e < ce + 0.004 && q > 0.35) ? vec3(0.78, 0.86, 0.95) : vec3(0.97, 0.98, 1.0);
+      }
+      // 山（遠い山は青く、近い山は緑）
+      if (e < ridge(a, 0.075)) c = vec3(0.47, 0.62, 0.74);
+      if (e < ridge(a + 2.0, 0.04)) c = vec3(0.25, 0.45, 0.38);
+      if (e < 0.004) c = vec3(0.2, 0.38, 0.28);
+      gl_FragColor = vec4(posterize(c, 9.0), 1.0);
+    }`;
+  const FOG = [0.70, 0.84, 0.92], SKIRT_FOG = [0.2, 0.38, 0.28];
 
   // ---- 行列 ----
   function perspective(fovy, aspect, near, far) {
@@ -44,41 +84,64 @@ window.Golf3D = (function () {
     return o;
   }
 
-  // 木の絵（左：コースの中の木、右：森の木）
+  // 木のドット絵（左：コースの中の木、右：森の木）。1 本 24×40 ドット
   function treeSprite() {
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+    const TW = 24, TH = 40;
+    const cv = document.createElement('canvas'); cv.width = TW * 2; cv.height = TH;
     const c = cv.getContext('2d');
+    const img = c.createImageData(TW * 2, TH), px = img.data;
+    const BY = [[0, 2, 8, 10], [12, 14, 4, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const blobs = [[12, 25, 9.5], [7, 19, 6.5], [17, 19, 6.5], [12, 14, 8], [12, 7, 6]];
+    const inside = (x, y) => blobs.some(([bx, by, r]) => (x - bx) ** 2 + (y - by) ** 2 < r * r);
     const draw = (ox, cols) => {
-      c.fillStyle = '#5a3a1e'; c.fillRect(ox + 58, 170, 12, 86);
-      const blobs = [[64, 150, 52], [40, 118, 36], [88, 118, 36], [64, 84, 44], [64, 44, 34]];
-      blobs.forEach(([x, y, r], i) => {
-        c.fillStyle = cols[0]; c.beginPath(); c.arc(ox + x, y, r, 0, Math.PI * 2); c.fill();
-      });
-      blobs.forEach(([x, y, r]) => {
-        c.fillStyle = cols[1]; c.beginPath(); c.arc(ox + x - r * 0.25, y - r * 0.25, r * 0.6, 0, Math.PI * 2); c.fill();
-      });
-      blobs.forEach(([x, y, r]) => {
-        c.fillStyle = cols[2]; c.beginPath(); c.arc(ox + x - r * 0.4, y - r * 0.42, r * 0.25, 0, Math.PI * 2); c.fill();
-      });
+      const C = cols.map(hex);
+      for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
+        let col = null;
+        const fx = x + 0.5, fy = y + 0.5;
+        if (inside(fx, fy)) {
+          // 左上から光：いちばん近い葉のかたまりの中心からの向きで明るさ
+          let best = 0;
+          for (const [bx, by, r] of blobs) {
+            const dx = (fx - bx) / r, dy = (fy - by) / r, q = dx * dx + dy * dy;
+            if (q < 1) best = Math.max(best, (-dx * 0.6 - dy * 0.8) * 0.8 + (1 - q) * 0.5);
+          }
+          const v = best + (BY[y & 3][x & 3] / 16 - 0.5) * 0.35;
+          col = v > 0.75 ? C[3] : v > 0.4 ? C[2] : v > 0.05 ? C[1] : C[0];
+          if (!inside(fx, fy + 1) || !inside(fx + 1, fy)) col = C[0];
+        } else if (x >= 10 && x <= 13 && y >= 28) col = x === 13 ? C[5] : C[4];
+        if (!col) continue;
+        const k = (y * TW * 2 + ox + x) * 4;
+        px[k] = col[0]; px[k + 1] = col[1]; px[k + 2] = col[2]; px[k + 3] = 255;
+      }
     };
-    draw(0, ['#21602a', '#33803a', '#4f9e4a']);
-    draw(128, ['#1a4820', '#27602c', '#3a7a3c']);
+    draw(0, ['#0f3818', '#1f6a2a', '#3a9038', '#78c050', '#7a4a22', '#4a2a10']);
+    draw(TW, ['#0c2c14', '#18522a', '#2a7034', '#4e9440', '#6a4020', '#40240e']);
+    c.putImageData(img, 0, 0);
     return cv;
   }
 
   function create(canvas) {
-    const opt = { antialias: true, alpha: true, premultipliedAlpha: false };
+    const opt = { antialias: false, alpha: true, premultipliedAlpha: false };
     let gl = canvas.getContext('webgl2', opt), gl2 = !!gl;
     if (!gl) gl = canvas.getContext('webgl', opt) || canvas.getContext('experimental-webgl', opt);
     if (!gl) return null;
     if (!gl2 && !gl.getExtension('OES_element_index_uint')) return null;
-    const aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
 
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+    const skyProg = gl.createProgram();
+    gl.attachShader(skyProg, sh(gl.VERTEX_SHADER, SKY_VS)); gl.attachShader(skyProg, sh(gl.FRAGMENT_SHADER, SKY_FS));
+    gl.linkProgram(skyProg);
+    if (!gl.getProgramParameter(skyProg, gl.LINK_STATUS)) return null;
+    const SA = gl.getAttribLocation(skyProg, 'aP'), SU = {};
+    for (const n of ['uF', 'uR', 'uU', 'uTan', 'uFogColor']) SU[n] = gl.getUniformLocation(skyProg, n);
+    const skyBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.useProgram(prog);
     const A = { pos: gl.getAttribLocation(prog, 'aPos'), uv: gl.getAttribLocation(prog, 'aUv') };
     const U = {};
@@ -91,12 +154,12 @@ window.Golf3D = (function () {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      // ドットがそのまま見えるように（遠くはちらつかないよう縮小版を使う）
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       if (mip && gl2) {
         gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-      } else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
+      } else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       return t;
     }
     const treeTex = makeTex(treeSprite(), false);
@@ -166,6 +229,15 @@ window.Golf3D = (function () {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       if (!mesh) return;
+      // 空
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(skyProg);
+      gl.uniform3fv(SU.uF, basis.f); gl.uniform3fv(SU.uR, basis.r); gl.uniform3fv(SU.uU, basis.u);
+      gl.uniform2f(SU.uTan, Math.tan(fov / 2) * W / H, Math.tan(fov / 2));
+      gl.uniform3fv(SU.uFogColor, FOG);
+      gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.enableVertexAttribArray(SA); gl.vertexAttribPointer(SA, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disableVertexAttribArray(SA);
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(prog);
       gl.uniformMatrix4fv(U.uMvp, false, mvp);
@@ -175,9 +247,12 @@ window.Golf3D = (function () {
       gl.uniform1i(U.uTex, 0);
       gl.activeTexture(gl.TEXTURE0);
       // まわりの森
+      // （遠くは空のかすみでなく、地平線の森の色に溶かす）
+      gl.uniform3fv(U.uFogColor, SKIRT_FOG);
       gl.uniform1f(U.uUseTex, 0); gl.uniform4f(U.uColor, 0.13, 0.3, 0.16, 1); gl.uniform1f(U.uAlphaTest, 0);
       bindAttr(skirt.pos, skirt.uv);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.uniform3fv(U.uFogColor, FOG);
       // 地面
       gl.uniform1f(U.uUseTex, 1);
       gl.bindTexture(gl.TEXTURE_2D, mesh.tex);
@@ -221,11 +296,14 @@ window.Golf3D = (function () {
       const d = [f[0] + r[0] * nx + u[0] * ny, f[1] + r[1] * nx + u[1] * ny, f[2] + r[2] * nx + u[2] * ny];
       return { o: { x: eye[0], y: eye[2], h: eye[1] }, d: { x: d[0], y: d[2], h: d[1] } };
     }
+    // むかしのゲーム機くらいの粗さ（縦 230 ドットほど）で描いて、ドットのまま引き伸ばす
+    let pix = 2;
     function resize(w, h, r) {
-      W = w; H = h; dpr = Math.min(r, 2);
-      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      W = w; H = h; dpr = r;
+      pix = Math.max(2, Math.round(h / 230));
+      canvas.width = Math.ceil(w / pix); canvas.height = Math.ceil(h / pix);
     }
-    return { setHole, setCamera, render, project, ray, resize, get fov() { return fov; } };
+    return { setHole, setCamera, render, project, ray, resize, get fov() { return fov; }, get pix() { return pix; } };
   }
   return { create };
 })();

@@ -2,7 +2,8 @@
 // ひだまりゴルフ：上から見たコースを 9 ホール回るゴルフゲーム。
 (function () {
   const canvas = document.getElementById('screen');
-  const ctx = canvas.getContext('2d');
+  const mainCtx = canvas.getContext('2d');
+  let ctx = mainCtx;   // 3D のときは、ボールやピンを粗いドットの絵（lo）に描く
   const field = document.getElementById('field');
   const overlay = document.getElementById('overlay');
   const $ = (id) => document.getElementById(id);
@@ -1263,6 +1264,8 @@
     ctx.globalAlpha = 1;
   }
   // ---- 3D 表示の描画（地面と木は WebGL、ボール・旗・線は 2D で上に重ねる） ----
+  const lo = document.createElement('canvas'), loCtx = lo.getContext('2d');
+  let PIXW = 1;
   const P3 = (x, y, z) => R3.project(x, y, gh(x, y) + (z || 0));
   function draw3d() {
     if (r3Hole !== H) { R3.setHole(H, heightAt); r3Hole = H; cam3.init = false; }
@@ -1270,12 +1273,25 @@
     R3.setCamera(cam3.e, cam3.t);
     R3.render();
     ctx.clearRect(0, 0, W, Hh);
-    if (club === PT || dist(cam3.e[0], cam3.e[1], H.gc.x, H.gc.y) < 60) drawSlope3d();
-    drawTee3d();
-    drawPin3d();
-    if (state === 'aim' || state === 'swing') drawAim3d();
-    drawBall3d();
-    drawParticles3d();
+    // ボール・ピン・線は 3D と同じ粗さのドットで描く（文字や計器はくっきり）
+    const k = R3.pix;
+    PIXW = k;
+    if (lo.width !== canvas3d.width || lo.height !== canvas3d.height) { lo.width = canvas3d.width; lo.height = canvas3d.height; }
+    loCtx.setTransform(1 / k, 0, 0, 1 / k, 0, 0);
+    loCtx.clearRect(0, 0, W, Hh);
+    ctx = loCtx;
+    try {
+      if (club === PT || dist(cam3.e[0], cam3.e[1], H.gc.x, H.gc.y) < 60) drawSlope3d();
+      drawTee3d();
+      drawPin3d();
+      if (state === 'aim' || state === 'swing') drawAim3d();
+      drawBall3d();
+      drawParticles3d();
+    } finally { ctx = mainCtx; }
+    loCtx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(lo, 0, 0, W, Hh);   // 3D の絵と同じく画面いっぱいに引き伸ばす
+    ctx.imageSmoothingEnabled = true;
     drawHud();
     if (state === 'swing' || state === 'aim') drawGauge();
     drawPopups();
@@ -1290,7 +1306,7 @@
   }
   function drawSlope3d() {
     const t = performance.now() / 1000;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = Math.max(1.5, PIXW);
     const step = 2;
     for (let gy = -H.gr; gy <= H.gr; gy += step) {
       for (let gx = -H.gr; gx <= H.gr; gx += step) {
@@ -1337,7 +1353,7 @@
     // 遠くても見えるように少し太く・大きく
     const ph = Math.max(14, g.y - top.y);
     const tx = g.x, ty = g.y - ph;
-    ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = Math.max(1.5, g.s * 0.03);
+    ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = Math.max(Math.max(1.5, g.s * 0.03), PIXW);
     ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(tx, ty); ctx.stroke();
     const fl = ph * 0.4, wave = Math.sin(performance.now() / 150) * ph * 0.03;
     ctx.fillStyle = '#e83a3a';
@@ -1346,10 +1362,12 @@
     const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
     if (d > 25 && (state === 'aim' || state === 'swing')) {
       const label = `ピン ${yd(d)}`;
+      const c0 = ctx; ctx = mainCtx;
       ctx.font = '12px DotGothic16, monospace'; ctx.textAlign = 'center';
       const lw = ctx.measureText(label).width + 8;
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(tx - lw / 2, ty - 20, lw, 16);
       ctx.fillStyle = '#ffffff'; ctx.fillText(label, tx, ty - 8);
+      ctx = c0;
     }
   }
   function drawAim3d() {
@@ -1358,8 +1376,8 @@
     if (club === PT) {
       const n = 16, pts = [];
       for (let i = 0; i <= n; i++) pts.push(P3(ball.x + (pr.x - ball.x) * i / n, ball.y + (pr.y - ball.y) * i / n, 0.03));
-      ctx.setLineDash([6, 6]); ctx.lineDashOffset = -performance.now() / 40;
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2;
+      ctx.setLineDash([PIXW * 3, PIXW * 3]); ctx.lineDashOffset = -performance.now() / 40;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = Math.max(2, PIXW);
       line3d(pts); ctx.stroke(); ctx.setLineDash([]);
       const t = P3(pr.x, pr.y, 0.03);
       if (t) { ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.arc(t.x, t.y, Math.max(3, t.s * 0.12), 0, Math.PI * 2); ctx.fill(); }
@@ -1370,44 +1388,46 @@
     const air = [], gnd = [];
     let g0 = gh(ball.x, ball.y);
     for (const q of pr.pts) { air.push(P3(q.x, q.y, q.z)); gnd.push(P3(q.x, q.y, 0.05)); }
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5;
-    ctx.setLineDash([5, 7]); ctx.lineDashOffset = -performance.now() / 40;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = Math.max(1.5, PIXW);
+    ctx.setLineDash([PIXW * 3, PIXW * 3]); ctx.lineDashOffset = -performance.now() / 40;
     line3d(gnd); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(255,240,150,0.6)'; ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,240,150,0.6)'; ctx.lineWidth = Math.max(2, PIXW);
     line3d(air); ctx.stroke();
     // 落ちる所の丸
     const L = pr.land, ring = [];
     for (let k = 0; k <= 24; k++) { const a = k / 24 * Math.PI * 2; ring.push(P3(L.x + Math.cos(a) * 4, L.y + Math.sin(a) * 4, 0.1)); }
-    ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffe066'; ctx.lineWidth = Math.max(2, PIXW);
     line3d(ring); ctx.stroke();
     const c = P3(L.x, L.y, 0.1);
     if (c) {
       const lt = terrainAt(H, L.x, L.y);
       const label = `${LIE[lt].name} ${yd(dist(ball.x, ball.y, L.x, L.y))}`;
+      const c0 = ctx; ctx = mainCtx;
       ctx.font = '13px DotGothic16, monospace'; ctx.textAlign = 'center';
       const lw = ctx.measureText(label).width + 10, ly = c.y - Math.max(10, c.s * 4) - 6;
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(c.x - lw / 2, ly - 14, lw, 18);
       ctx.fillStyle = lt === WATER || lt === OB ? '#ff9a8a' : lt === BUNKER ? '#ffe0a0' : '#ffffff';
       ctx.fillText(label, c.x, ly);
+      ctx = c0;
     }
     ctx.restore();
   }
   function drawBall3d() {
     if (trail.length > 1) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = Math.max(2, PIXW);
       line3d(trail.map((p) => P3(p.x, p.y, p.z)).concat(ball.hidden ? [] : [P3(ball.x, ball.y, ball.z)])); ctx.stroke();
     }
     if (ball.hidden) return;
     const sh = P3(ball.x, ball.y, 0.01), b = P3(ball.x, ball.y, ball.z + 0.05);
     if (!b) return;
-    const r = Math.max(2.5, b.s * 0.09);
+    const r = Math.max(2.5, PIXW * 1.3, b.s * 0.09);
     if (sh) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(sh.x, sh.y, Math.max(2, sh.s * 0.06), Math.max(1, sh.s * 0.03), 0, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = Math.max(1, PIXW); ctx.stroke();
     // 遠くの球は目印をつける
-    if (r < 3.5 && state === 'fly') { ctx.strokeStyle = 'rgba(255,240,150,0.8)'; ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, Math.PI * 2); ctx.stroke(); }
+    if (r < 3.5 && state === 'fly') { ctx.strokeStyle = 'rgba(255,240,150,0.8)'; ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(7, PIXW * 3), 0, Math.PI * 2); ctx.stroke(); }
   }
   function drawParticles3d() {
     for (const p of particles) {
