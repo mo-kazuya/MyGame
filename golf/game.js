@@ -525,6 +525,7 @@
   let wind = { x: 0, y: 0, v: 0, a: 0 };
   let ball = null;       // {x,y,z,vx,vy,vz,...}
   let shotFrom = null;   // 打つ前の位置（OB のとき戻る）
+  let shotAim = 0, shotClub = 0, followT = 9;   // 打ったときの向き・クラブ、打ってからの時間（フォロースルー）
   let lie = TEE;
   let club = 0, aim = -Math.PI / 2;
   let swing = null;      // {phase, g, power}
@@ -545,6 +546,7 @@
     hideOverlay();
     H = prepHole(holeIdx);
     strokes = 0;
+    cam3.lift = 0;
     const wt = WINDS[opts.wind];
     const v = wt.max ? Math.round(wt.min + rnd() * (wt.max - wt.min)) : 0;
     const a = rnd() * Math.PI * 2;
@@ -670,13 +672,19 @@
       if (club === PT || opts.swing === 'easy') {
         let acc = gauss() * (club === PT ? 0.004 : 0.012);
         if (swing.power > 1) acc += gauss() * (swing.power - 1) * 0.6;
-        shoot(swing.power, acc, false);
+        strike(acc);
       } else { swing.phase = 'down'; sfx.tick(); updateClub(); }
     } else if (swing.phase === 'down') {
       if (!swing.back) return; // 針が戻りはじめるまでは押しても打たない
       shoot(swing.power, swing.g, true);
     }
   }
+  // 2 回押し（かんたん・パター）：パワーを決めたら、ゴルファーがクラブを振り下ろしてから打つ
+  function strike(acc) {
+    swing.phase = 'strike'; swing.acc = acc; swing.st = 0; swing.top = swing.g;
+    updateClub();
+  }
+  const strikeDur = () => (club === PT ? 0.32 : 0.2);
   function cancelSwing() {
     if (state === 'swing' && swing.phase === 'up') { state = 'aim'; swing = null; updateClub(); }
   }
@@ -686,9 +694,12 @@
       swing.g += dt * (club === PT ? 0.7 : 0.95);
       if (swing.g >= 1.1) {
         swing.g = 1.1; swing.power = 1.1;
-        if (club === PT || opts.swing === 'easy') shoot(1.1, gauss() * 0.06, false);
+        if (club === PT || opts.swing === 'easy') strike(gauss() * 0.06);
         else { swing.phase = 'down'; swing.back = true; updateClub(); }
       }
+    } else if (swing.phase === 'strike') {
+      swing.st += dt;
+      if (swing.st >= strikeDur()) shoot(swing.power, swing.acc, false);
     } else if (swing.phase === 'down') {
       // パワーを決めたあとも針は右はしまで進み、そこから戻ってくる（弱いショットでもインパクトまでの間が同じ）
       if (!swing.back) {
@@ -761,6 +772,7 @@
     const c = CLUBS[club];
     strokes++;
     shotFrom = { x: ball.x, y: ball.y };
+    shotAim = aim; shotClub = club; followT = 0;
     trail = [];
     let just = false;
     if (timed) {
@@ -1025,7 +1037,7 @@
   try { R3 = window.Golf3D ? window.Golf3D.create(canvas3d) : null; } catch (e) { R3 = null; }
   let view3d = !!R3 && store.get('view', '3d') === '3d';
   let r3Hole = null;
-  const cam3 = { e: [0, 0, 0], t: [0, 0, 0], init: false };
+  const cam3 = { e: [0, 0, 0], t: [0, 0, 0], init: false, lift: 0 };   // lift：0＝ボールのうしろ、1＝真上から見下ろす
   function applyView() {
     field.classList.toggle('v3d', view3d);
     canvas3d.style.display = view3d ? 'block' : 'none';
@@ -1081,31 +1093,50 @@
   }
   // 3D のカメラ：ねらうときはボールのうしろ、飛んでいる間はボールを追いかける
   const gh = (x, y) => heightAt(H, x, y);
+  const clubSel = () => club;
   function cam3Goal() {
     if (state === 'intro' || state === 'title') {
       const d = H.teeDir, mid = pointAlong(H.total * 0.55);
       return { e: [H.tee.x - d.x * 45, H.tee.y - d.y * 45, gh(H.tee.x, H.tee.y) + 55], t: [mid.x, mid.y, gh(mid.x, mid.y)], k: 2 };
     }
-    if (state === 'aim' || state === 'swing' || state === 'menu' || state === 'card') {
-      const dx = Math.cos(aim), dy = Math.sin(aim), g = gh(ball.x, ball.y);
+    // 打った直後は、少しの間フィニッシュの形を見せてから球を追う
+    const follow = (state === 'fly' && shotFrom && followT < 0.75);
+    if (state === 'aim' || state === 'swing' || state === 'menu' || state === 'card' || follow) {
+      const o = follow ? shotFrom : ball, a = follow ? shotAim : aim, club = follow ? shotClub : clubSel();
+      const swingCam = state === 'swing' || follow;
+      const dx = Math.cos(a), dy = Math.sin(a), g = gh(o.x, o.y);
       // ボールのうしろ上から。ボールが画面の下のほう（中心から 14° 下）に見える角度で前を向く
-      let back = club === PT ? 3.2 : 9, up = club === PT ? 1.5 : 4.5;
+      let back = club === PT ? 6 : 9, up = club === PT ? 2.6 : 4.5;
       if (club !== PT) {
         // 落ちるあたりが丘のかげにならない高さまで上がる
-        const L = Math.min(carryOf(club), dist(ball.x, ball.y, H.pin.x, H.pin.y) + 10);
-        const lx = ball.x + dx * L, ly = ball.y + dy * L, gL = gh(lx, ly) + 0.5;
+        const L = Math.min(carryOf(club), dist(o.x, o.y, H.pin.x, H.pin.y) + 10);
+        const lx = o.x + dx * L, ly = o.y + dy * L, gL = gh(lx, ly) + 0.5;
         let need = g + up;
         for (let s2 = 10; s2 < L - 5; s2 += 5) {
           const f = (s2 + back) / (L + back);
-          const gs = gh(ball.x + dx * s2, ball.y + dy * s2) + 1;
+          const gs = gh(o.x + dx * s2, o.y + dy * s2) + 1;
           need = Math.max(need, (gs - gL * f) / (1 - f));
         }
         up = clamp(need - g, 4.5, 30);
         back = Math.max(9, up * 2);
+        // スイング中はゴルファーのすぐうしろへ寄る
+        if (swingCam) { up = Math.min(up, 2.6 + (up - 4.5) * 0.25); back = Math.min(back, 6 + (back - 9) * 0.2); }
       }
-      const ex = ball.x - dx * back, ey = ball.y - dy * back, eh = g + up;
+      const ex = o.x - dx * back, ey = o.y - dy * back, eh = g + up;
       const pitch = Math.atan2(up, back) - 14 * Math.PI / 180;
-      return { e: [ex, ey, eh], t: [ex + dx * Math.cos(pitch) * 50, ey + dy * Math.cos(pitch) * 50, eh - Math.sin(pitch) * 50], k: 5 };
+      const base = { e: [ex, ey, eh], t: [ex + dx * Math.cos(pitch) * 50, ey + dy * Math.cos(pitch) * 50, eh - Math.sin(pitch) * 50], k: 5 };
+      const lift = swingCam ? 0 : cam3.lift;
+      if (lift <= 0) return base;
+      // 上から見下ろす：ボールから落ちるあたり（ピン）までが入る高さ
+      const L = club === PT ? Math.max(8, dist(o.x, o.y, H.pin.x, H.pin.y) + 4) : Math.min(carryOf(club) + 20, dist(o.x, o.y, H.pin.x, H.pin.y) + 15);
+      const cx = o.x + dx * L * 0.5, cy = o.y + dy * L * 0.5, ch = gh(cx, cy);
+      const tall = L * 0.62 / Math.tan(R3.fov / 2) * Math.max(1, Hh / W * 0.75);
+      const top = { e: [cx - dx * tall * 0.06, cy - dy * tall * 0.06, Math.max(ch, g) + tall], t: [cx, cy, ch] };
+      const u = lift * lift * (3 - 2 * lift);
+      const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * u);
+      // 途中は弧をえがいて上がる
+      const e = mix(base.e, top.e); e[2] += Math.sin(u * Math.PI) * tall * 0.15;
+      return { e, t: mix(base.t, top.t), k: 6 };
     }
     // 飛んでいる・転がっている：打った向きのうしろから追う
     const from = shotFrom || ball;
@@ -1143,6 +1174,7 @@
     if (cam.s > 3) drawSlope();
     drawPin();
     if (state === 'aim' || state === 'swing') drawAim();
+    drawGolfer2d();
     drawBall();
     drawParticles();
     drawHud();
@@ -1236,6 +1268,153 @@
     }
     ctx.restore();
   }
+
+  // ---- ゴルファー ----
+  // スイングの形：b＝バックスイング（0：アドレス、1：トップ）、f＝フォロースルー（0〜1）。ゲージの針に合わせて動く
+  function golferPose() {
+    if (state === 'swing' && swing) {
+      if (swing.phase === 'up') return { b: swing.g, f: 0 };
+      if (swing.phase === 'strike') return { b: swing.top * Math.max(0, 1 - swing.st / strikeDur()), f: 0 };
+      if (!swing.back) return { b: swing.power, f: 0 };
+      // 針が戻ってくると振り下ろす（針が 0 のところでボールに当たる）
+      return { b: clamp(Math.min(swing.g, swing.power), 0, 1.1), f: 0 };
+    }
+    if (state === 'fly' || state === 'msg') return { b: 0, f: clamp(followT / (CLUBS[shotClub].putter ? 0.4 : 0.45), 0, 1) };
+    return { b: 0, f: 0 };
+  }
+  // どこに立って、どちらを向いているか（右打ち：ボールの左側。後ろから見ると左に立ち、右のボールを向く）
+  function golferAt() {
+    if (state === 'aim' || state === 'swing' || state === 'intro') return { x: ball.x, y: ball.y, a: aim, club };
+    if ((state === 'fly' || state === 'msg') && shotFrom) return { x: shotFrom.x, y: shotFrom.y, a: shotAim, club: shotClub };
+    return null;
+  }
+  const smooth01 = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+
+  // 横から見たドット絵（48×56 ドット、右向き）を毎回描く
+  const GS_W = 48, GS_H = 56;
+  const gsCanvas = document.createElement('canvas'); gsCanvas.width = GS_W; gsCanvas.height = GS_H;
+  const gsCtx = gsCanvas.getContext('2d');
+  const GCOL = {
+    out: [20, 24, 30], skin: [240, 192, 140], shirt: [226, 70, 56], shirtD: [170, 44, 40], pants: [44, 58, 110], pantsD: [30, 40, 80],
+    cap: [250, 250, 250], shoe: [250, 250, 250], glove: [255, 255, 255], shaft: [200, 208, 216], head: [90, 96, 110], hair: [70, 44, 24],
+  };
+  function golferSprite(pose, ci) {
+    const img = gsCtx.createImageData(GS_W, GS_H), d = img.data;
+    const put = (x, y, c) => {
+      x = Math.round(x); y = Math.round(y);
+      if (x < 0 || y < 0 || x >= GS_W || y >= GS_H) return;
+      const k = (y * GS_W + x) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
+    };
+    const line = (x0, y0, x1, y1, w, c) => {
+      const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))) + 1;
+      for (let i = 0; i <= n; i++) {
+        const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+        for (let oy = 0; oy < w; oy++) for (let ox = 0; ox < w; ox++) put(x - (w - 1) / 2 + ox, y - (w - 1) / 2 + oy, c);
+      }
+    };
+    const disc = (cx, cy, r, c) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + r * 0.6) put(cx + x, cy + y, c); };
+    const C = CLUBS[ci], putter = !!C.putter;
+    const { b, f } = pose;
+    const up = putter ? 0 : smooth01(0.25, 1, f);   // フィニッシュで体が起きる
+    const turn = putter ? 0 : smooth01(0.1, 1, Math.min(b, 1)) - up * 0.6;
+    const hip = [21 - up, 34], sh = [28 - up * 5 - turn * 1.5, 22 - up * 2], hd = [31 - up * 6 - turn * 1.5, 16 - up * 3];
+    const ft = [[17, 54], [28, 54]], kn = [[19 + up, 45], [26 - up * 2, 45]];
+    // 腕とクラブの角度（画面の上で、下向きが 90°）
+    let arm, cock;
+    if (putter) { arm = 82 + 30 * b - 34 * f; cock = 0; }
+    else if (f > 0) { arm = 80 - 235 * f; cock = -70 * smooth01(0.3, 1, f); }
+    else { arm = 80 + 168 * b; cock = 100 * smooth01(0.25, 0.9, b); }
+    const rad = (a) => a * Math.PI / 180;
+    const AL = putter ? 10 : 11;
+    const hand = [sh[0] + Math.cos(rad(arm)) * AL, sh[1] + Math.sin(rad(arm)) * AL];
+    const CL = putter ? 15 : C.id === '1W' ? 22 : C.id === '3W' ? 21 : C.id === 'SW' || C.id === 'PW' ? 17 : 19;
+    const ca = rad(arm - (putter ? 8 : 19) + cock);
+    const tip = [hand[0] + Math.cos(ca) * CL, hand[1] + Math.sin(ca) * CL];
+    const clubBehind = !putter && (f > 0.55 || b > 0.6);
+    const drawClub = () => { line(hand[0], hand[1], tip[0], tip[1], 1, GCOL.shaft); line(tip[0], tip[1], tip[0] + Math.cos(ca) * 2, tip[1] + Math.sin(ca) * 2, 2, GCOL.head); };
+    if (clubBehind) drawClub();
+    // 後ろの足、体、前の足
+    line(hip[0], hip[1], kn[0][0], kn[0][1], 4, GCOL.pantsD); line(kn[0][0], kn[0][1], ft[0][0], ft[0][1] - 2, 4, GCOL.pantsD);
+    line(ft[0][0] - 1, ft[0][1], ft[0][0] + 3, ft[0][1], 2, GCOL.shoe);
+    line(hip[0], hip[1], sh[0], sh[1], 7, GCOL.shirt);
+    line(hip[0] - 1, hip[1] + 1, hip[0] + 3, hip[1] + 1, 3, GCOL.pants);
+    line(hip[0] + 1, hip[1], kn[1][0], kn[1][1], 4, GCOL.pants); line(kn[1][0], kn[1][1], ft[1][0], ft[1][1] - 2, 4, GCOL.pants);
+    line(ft[1][0] - 1, ft[1][1], ft[1][0] + 3, ft[1][1], 2, GCOL.shoe);
+    // 頭と帽子
+    disc(hd[0], hd[1], 4, GCOL.skin);
+    line(hd[0] - 4, hd[1] - 2, hd[0] - 2, hd[1] + 1, 2, GCOL.hair);
+    line(hd[0] - 4, hd[1] - 4, hd[0] + 3, hd[1] - 4, 2, GCOL.cap); line(hd[0] + 2, hd[1] - 3, hd[0] + 6, hd[1] - 3, 1, GCOL.cap);
+    // 腕（奥の腕は暗く）と手袋
+    line(sh[0] - 1, sh[1] + 1, hand[0] - 1, hand[1], 3, GCOL.shirtD);
+    line(sh[0], sh[1], hand[0], hand[1], 3, GCOL.shirt);
+    line((sh[0] + hand[0]) / 2, (sh[1] + hand[1]) / 2, hand[0], hand[1], 2, GCOL.skin);
+    if (!clubBehind) drawClub();
+    put(hand[0], hand[1], GCOL.glove); put(hand[0] + 1, hand[1], GCOL.glove); put(hand[0], hand[1] + 1, GCOL.glove);
+    // ふちどり
+    const a0 = new Uint8ClampedArray(d);
+    for (let y = 0; y < GS_H; y++) for (let x = 0; x < GS_W; x++) {
+      const k = (y * GS_W + x) * 4;
+      if (a0[k + 3]) continue;
+      const nb = (xx, yy) => xx >= 0 && yy >= 0 && xx < GS_W && yy < GS_H && a0[(yy * GS_W + xx) * 4 + 3] && !(a0[(yy * GS_W + xx) * 4] === GCOL.shaft[0] && a0[(yy * GS_W + xx) * 4 + 1] === GCOL.shaft[1]);
+      if (nb(x - 1, y) || nb(x + 1, y) || nb(x, y - 1) || nb(x, y + 1)) { d[k] = GCOL.out[0]; d[k + 1] = GCOL.out[1]; d[k + 2] = GCOL.out[2]; d[k + 3] = 255; }
+    }
+    gsCtx.putImageData(img, 0, 0);
+    return gsCanvas;
+  }
+  const GOLFER_SIDE = 0.85;   // ボールから横へ何ヤードに立つか
+  const GOLFER_H = 2.3;       // 絵の高さ（ヤード）
+  function golferFeet(g) {
+    return { x: g.x + Math.sin(g.a) * GOLFER_SIDE, y: g.y - Math.cos(g.a) * GOLFER_SIDE };
+  }
+  function drawGolfer3d() {
+    const g = golferAt();
+    if (!g) return;
+    const fp = golferFeet(g);
+    const q = P3(fp.x, fp.y, 0), qb = P3(g.x, g.y, 0);
+    if (!q || !qb || q.d < 1.2) return;
+    const sc = q.s * GOLFER_H / GS_H;          // 1 ドットが何ピクセルか
+    if (sc * GS_H < 4) return;
+    const spr = golferSprite(golferPose(), g.club);
+    const flip = qb.x < q.x;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    // 影
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(q.x + (flip ? -1 : 1) * 2 * sc, q.y, 14 * sc, 3 * sc, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(q.x, q.y);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(spr, -22.5 * sc, -GS_H * sc + 1 * sc, GS_W * sc, GS_H * sc);
+    ctx.restore();
+  }
+  // 上から見たゴルファー（肩・頭・クラブ）
+  function drawGolfer2d() {
+    const g = golferAt();
+    if (!g) return;
+    // 遠くから見ても分かるよう、少し大きめに描く
+    const s = Math.max(cam.s * 1.3, 7), pose = golferPose(), C = CLUBS[g.club];
+    ctx.save();
+    ctx.translate(SX(g.x), SY(g.y));
+    ctx.rotate(g.a);   // +x がねらう向き、+y がボールのほう
+    ctx.translate(0, -GOLFER_SIDE * s);
+    const R = (a) => a * Math.PI / 180;
+    let psi;
+    if (C.putter) psi = 90 + 25 * pose.b - 30 * pose.f;
+    else if (pose.f > 0) psi = 90 - 200 * pose.f;
+    else psi = 90 + 130 * pose.b;
+    const al = 0.5 * s, cl = (C.putter ? 0.45 : 0.75) * s;
+    const hx = Math.cos(R(psi)) * al, hy = Math.sin(R(psi)) * al;
+    const ex = hx + Math.cos(R(psi - (C.putter ? 0 : 20))) * cl, ey = hy + Math.sin(R(psi - (C.putter ? 0 : 20))) * cl;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0.12 * s, 0.12 * s, 0.55 * s, 0.32 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#c8d0d8'; ctx.lineWidth = Math.max(1, 0.06 * s);
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#e24638'; ctx.lineWidth = Math.max(1.5, 0.16 * s);
+    ctx.beginPath(); ctx.moveTo(-0.2 * s, 0); ctx.lineTo(hx, hy); ctx.moveTo(0.2 * s, 0); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.fillStyle = '#e24638'; ctx.strokeStyle = '#141820'; ctx.lineWidth = 1;
+    ctx.fillRect(-0.45 * s, -0.18 * s, 0.9 * s, 0.36 * s); ctx.strokeRect(-0.45 * s, -0.18 * s, 0.9 * s, 0.36 * s);
+    ctx.fillStyle = '#fafafa'; ctx.beginPath(); ctx.arc(0, 0.02 * s, 0.2 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillRect(-0.1 * s, 0.16 * s, 0.2 * s, 0.12 * s);
+    ctx.restore();
+  }
   function drawBall() {
     if (ball.hidden) return;
     const x = SX(ball.x), y = SY(ball.y);
@@ -1270,7 +1449,7 @@
   function draw3d() {
     if (r3Hole !== H) { R3.setHole(H, heightAt); r3Hole = H; cam3.init = false; }
     if (!cam3.init) updateCam3(0);
-    R3.setCamera(cam3.e, cam3.t);
+    R3.setCamera(cam3.e, cam3.t, Math.max(0, cam3.e[2] - gh(cam3.e[0], cam3.e[1]) - 10));
     R3.render();
     ctx.clearRect(0, 0, W, Hh);
     // ボール・ピン・線は 3D と同じ粗さのドットで描く（文字や計器はくっきり）
@@ -1285,6 +1464,7 @@
       drawTee3d();
       drawPin3d();
       if (state === 'aim' || state === 'swing') drawAim3d();
+      drawGolfer3d();
       drawBall3d();
       drawParticles3d();
     } finally { ctx = mainCtx; }
@@ -1544,6 +1724,7 @@
     let msg;
     if (state === 'aim') msg = club === PT ? 'ショットで強さを決める（▼がカップまで）' : (timed ? 'ショット → パワー → インパクト（白い帯）' : 'ショット → パワーを決める（▼がピンまで）');
     else if (swing.phase === 'up') msg = 'もう一度押してパワー決定';
+    else if (swing.phase === 'strike') msg = '';
     else msg = swing.back ? '白い帯で押す！' : '針が戻ってきたら白い帯で押す';
     ctx.fillText(msg, g.x, g.y - 8);
     ctx.textAlign = 'right';
@@ -1620,6 +1801,7 @@
     lastT = now;
     if (state === 'intro') { introT += dt; if (introT > introLen()) endIntro(); }
     updateSwing(dt);
+    followT += dt;
     holdRepeat(dt);
     if (state === 'fly') {
       const n = 6;
@@ -1741,16 +1923,17 @@
     if (state === 'intro') { endIntro(); return; }
     if (state === 'swing') { swingPress(); return; }
     if (state !== 'aim') return;
-    dragging = { x: e.clientX, aim0: aim, moved: false }; canvas.setPointerCapture(e.pointerId);
+    dragging = { x: e.clientX, y: e.clientY, aim0: aim, lift0: cam3.lift, moved: false, axis: null }; canvas.setPointerCapture(e.pointerId);
     if (!view3d) aimAt(e);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!dragging || state !== 'aim') return;
     if (!view3d) { aimAt(e); return; }
-    // 3D：横にドラッグすると向きを回す
-    const dx = e.clientX - dragging.x;
-    if (Math.abs(dx) > 6) dragging.moved = true;
-    if (dragging.moved) aim = dragging.aim0 + dx / W * R3.fov * (W / Hh) * (club === PT ? 0.35 : 0.7);
+    // 3D：横にドラッグすると向きを回す。縦にドラッグすると視点が上がる（下へ引くと上から見下ろす）
+    const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
+    if (!dragging.axis && Math.hypot(dx, dy) > 8) { dragging.moved = true; dragging.axis = Math.abs(dy) > Math.abs(dx) ? 'v' : 'h'; }
+    if (dragging.axis === 'h') aim = dragging.aim0 + dx / W * R3.fov * (W / Hh) * (club === PT ? 0.35 : 0.7);
+    else if (dragging.axis === 'v') cam3.lift = clamp(dragging.lift0 + dy / (Hh * 0.6), 0, 1);
   });
   canvas.addEventListener('pointerup', (e) => {
     // 3D：タップしたところへ向ける
@@ -1758,6 +1941,12 @@
     dragging = false;
   });
   canvas.addEventListener('pointercancel', () => { dragging = false; });
+  // マウスのホイールでも視点の高さを変える
+  canvas.addEventListener('wheel', (e) => {
+    if (!view3d || state !== 'aim') return;
+    e.preventDefault();
+    cam3.lift = clamp(cam3.lift + Math.sign(e.deltaY) * 0.15, 0, 1);
+  }, { passive: false });
   function pick3d(sx, sy) {
     const { o, d } = R3.ray(sx, sy);
     let t = 0.5, prev = null;
@@ -1790,6 +1979,7 @@
     }
     const k = e.key;
     if (k === 'v' || k === 'V') { toggleView(); return; }
+    if ((k === 'w' || k === 'W' || k === 's' || k === 'S') && view3d && state === 'aim') { cam3.lift = clamp(cam3.lift + (k === 's' || k === 'S' ? 0.25 : -0.25), 0, 1); return; }
     if (k === ' ' || k === 'Enter') { e.preventDefault(); if (!e.repeat) swingPress(); return; }
     if (k === 'Escape') { e.preventDefault(); if (state === 'swing') cancelSwing(); else openMenu(); return; }
     const fine = e.shiftKey ? 0.2 : 1;
@@ -1820,11 +2010,11 @@
     showOverlay(`<h1>ひだまりゴルフ</h1>
       <p class="sub1">ひだまりカントリー倶楽部</p>
       <ul class="rules">
-        <li>コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ</li>
+        <li>コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ。3D では上下にドラッグ${isTouch ? '' : '（ホイール）'}で上から見下ろせる</li>
         <li><b>ショット</b>を押すとゲージが動く。もう一度押して<b>パワー</b>。針は右はしまで進んでから戻ってくるので、<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右へ曲がる）</li>
         <li>右下の<b>球すじ</b>ボタンで、左右に曲げたり、高い球・低い球を打てる（高い球は木をこえてすぐ止まる、低い球は風に強くよく転がる）</li>
         <li>左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は傾き</li>
-        ${isTouch ? '' : '<li>キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 球の高さ・スペース ショット・V 3D／上から・Esc メニュー</li>'}
+        ${isTouch ? '' : '<li>キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 球の高さ・スペース ショット・V 3D／上から・W/S 視点の高さ・Esc メニュー</li>'}
       </ul>
       ${optRow('swing', 'スイング', SWINGS)}
       ${optRow('course', 'コース', COURSES)}

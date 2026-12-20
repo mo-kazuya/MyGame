@@ -205,7 +205,9 @@ window.Golf3D = (function () {
       trees = h.treeList.map((t) => ({ x: t.x, y: t.y, r: t.r, dark: t.dark, g: heightAt(h, t.x, t.y) }));
     }
 
-    function setCamera(e, t) {
+    let fogAdd = 0;
+    function setCamera(e, t, fa) {
+      fogAdd = fa || 0;
       eye = [e[0], e[2], e[1]];
       const tg = [t[0], t[2], t[1]];
       const proj = perspective(fov, W / H, 0.25, 3000);
@@ -242,7 +244,7 @@ window.Golf3D = (function () {
       gl.useProgram(prog);
       gl.uniformMatrix4fv(U.uMvp, false, mvp);
       gl.uniform3fv(U.uEye, eye);
-      gl.uniform2f(U.uFog, 220, 1100);
+      gl.uniform2f(U.uFog, 220 + fogAdd, 1100 + fogAdd * 1.5);
       gl.uniform3fv(U.uFogColor, FOG);
       gl.uniform1i(U.uTex, 0);
       gl.activeTexture(gl.TEXTURE0);
@@ -259,8 +261,10 @@ window.Golf3D = (function () {
       bindAttr(mesh.pos, mesh.uv);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.idx);
       gl.drawElements(gl.TRIANGLES, mesh.n, gl.UNSIGNED_INT, 0);
-      // 木（カメラのほうを向いた板）
+      // 木（カメラのほうを向いた板）。上から見下ろすときは、板を手前に起こす（真上からでも木の形に見える）
       const rx = basis.r[0], rz = basis.r[2];
+      let ax = basis.u[0], ay = basis.u[1] + 1, az = basis.u[2];
+      const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
       const n = trees.length;
       const P = new Float32Array(n * 18), T = new Float32Array(n * 12);
       let k = 0;
@@ -269,7 +273,8 @@ window.Golf3D = (function () {
         const x0 = t.x - rx * w, z0 = t.y - rz * w, x1 = t.x + rx * w, z1 = t.y + rz * w;
         const u0 = t.dark ? 0.5 : 0, u1 = u0 + 0.5;
         const p = k * 18, q = k * 12;
-        P.set([x0, b, z0, x1, b, z1, x0, b + ht, z0, x1, b, z1, x1, b + ht, z1, x0, b + ht, z0], p);
+        const hx = ax * ht, hy = ay * ht, hz = az * ht;
+        P.set([x0, b, z0, x1, b, z1, x0 + hx, b + hy, z0 + hz, x1, b, z1, x1 + hx, b + hy, z1 + hz, x0 + hx, b + hy, z0 + hz], p);
         T.set([u0, 1, u1, 1, u0, 0, u1, 1, u1, 0, u0, 0], q);
         k++;
       }
