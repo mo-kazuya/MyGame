@@ -195,3 +195,47 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
 }
 #ctrl button:active:not(:disabled), #ctrl button.hit, .panel button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #06140a; }
 .panel { border-radius: 0; }
+
+/* かんたん操作：ねらいとショットの 2 つだけ */
+#planBtn { display: none; }
+body.simple #ctrl .grp { display: none; }
+body.simple #ctrl { flex-wrap: nowrap; }
+body.simple #planBtn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  flex: 1 1 42%; max-width: 230px; height: 72px; line-height: 1.2;
+}
+body.simple #planBtn span { font-size: 12px; color: #c8e0c0; white-space: nowrap; }
+body.simple #planBtn b { font-weight: normal; font-size: 18px; color: #ffe066; white-space: nowrap; }
+body.simple #planBtn.one:disabled { opacity: 0.8; border-color: transparent; background: none; box-shadow: none; }
+body.simple #shot { flex: 1 1 58%; max-width: 320px; height: 72px !important; font-size: 24px !important; }
+@media (orientation: landscape) and (max-height: 520px) {
+  body.simple #planBtn, body.simple #shot { flex: none; width: 100%; }
+  body.simple #shot { height: 96px !important; }
+}
+
+/* タイトル */
+.how { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; font-size: 14px; line-height: 1.45; }
+.how > div { background: #12301b; border: 2px solid #4a7a4a; padding: 6px 12px; min-width: 124px; }
+.how b { display: block; font-weight: normal; color: #ffe066; font-size: 18px; line-height: 1.1; }
+.how i { font-style: normal; color: #ffe066; }
+.how .gold { color: #1c1600; background: #ffd830; padding: 0 4px; }
+.panel .opt .holes { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; }
+.panel .opt .holes button { padding: 4px 0; min-height: 44px; line-height: 1.2; }
+.holes b { display: block; font-weight: normal; font-size: 17px; }
+.holes span { display: block; font-size: 10px; letter-spacing: -1px; white-space: nowrap; }
+.holes i { font-style: normal; color: #14381d; }
+.holes i.on { color: #ffd830; }
+@media (max-width: 440px) { .panel .opt .holes { grid-template-columns: repeat(5, 1fr); } }
+.panel .opt .wear button { display: flex; align-items: center; gap: 5px; font-size: 12px; padding: 5px 8px; }
+.panel .opt .wear button:disabled { opacity: 0.5; cursor: default; }
+.wear i { width: 14px; height: 18px; border-bottom: 7px solid; }
+/* ホールの結果のスター */
+.stars3 { display: flex; justify-content: center; gap: 16px; margin: 8px 0; }
+.stars3 b { display: block; font-weight: normal; font-size: 36px; line-height: 1.1; color: #4a7a4a; }
+.stars3 span { font-size: 12px; color: #c8e0c0; }
+.stars3 .on b { color: #ffd830; animation: pop 0.45s steps(5) both; }
+.stars3 .had b { color: #a08a30; }
+.stars3 div:nth-child(2) b { animation-delay: 0.2s; }
+.stars3 div:nth-child(3) b { animation-delay: 0.4s; }
+@keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.4); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .stars3 .on b { animation: none; } }
