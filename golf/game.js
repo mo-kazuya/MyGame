@@ -611,6 +611,7 @@
     lie = TEE;
     trail = []; particles = []; popups = [];
     state = 'intro'; introT = 0;
+    spin = { c: 0, h: 0 };
     H.star = starSpots(H).find((q) => starPlan(q)) || null;   // ティーから安全にとどくところに置く
     fitView(H.view, 1);
     cam = { ...camT };
@@ -706,9 +707,8 @@
     const can = state === 'aim';
     $('clubPrev').disabled = $('clubNext').disabled = $('aimL').disabled = $('aimR').disabled = !can;
     $shot.disabled = !(state === 'aim' || state === 'swing' || (state === 'fly' && simple()));
-    $spinBtn.classList.toggle('hidden', simple() || c.putter || !(state === 'aim' || state === 'swing'));
-    $spinBtn.disabled = state !== 'aim';
-    if (state !== 'aim' || c.putter) closeSpin();
+    $spin.classList.toggle('hidden', !!c.putter || !(state === 'aim' || state === 'swing'));
+    $spin.classList.toggle('dim', state !== 'aim');
     $shot.classList.toggle('swing', state === 'swing');
     $shot.textContent = simple() ? (state === 'swing' ? '止める!' : state === 'fly' ? '早送り ▶▶' : c.putter ? 'パット' : 'ショット') : state === 'swing' ? (swing && swing.phase === 'down' ? (swing.back ? 'インパクト!' : '戻りを待つ…') : 'パワー決定') : 'ショット';
   }
@@ -776,21 +776,29 @@
     for (let k = 0; k < 13; k++) { const m = (lo + hi) / 2; if (flyDist(m) < d) lo = m; else hi = m; }
     return (lo + hi) / 2;
   }
+  // 曲げるぶん向きをずらして、(tx, ty) の方向に落ちるようにする
+  function bendAim(tx, ty, power) {
+    if (!spin.c) return;
+    const want = Math.atan2(ty - ball.y, tx - ball.x);
+    for (let k = 0; k < 2; k++) { const l = predict(power).land; aim += angDiff(want, Math.atan2(l.y - ball.y, l.x - ball.x)); }
+  }
   function makePlan(name, kind, tx, ty, mul = fullMul()) {
-    const power = solve(tx, ty, mul), pr = predict(power), L = pr.land;
-    return { name, kind, club, aim, power, pts: pr.pts, x: L.x, y: L.y, d: dist(ball.x, ball.y, L.x, L.y), over: power > fullMul() + 0.001 };
+    const power = solve(tx, ty, mul);
+    bendAim(tx, ty, power);
+    const pr = predict(power), L = pr.land;
+    return { name, kind, club, aim, power, spin: { ...spin }, dir: Math.atan2(ty - ball.y, tx - ball.x), tx, ty, pts: pr.pts, x: L.x, y: L.y, d: dist(ball.x, ball.y, L.x, L.y), over: power > fullMul() + 0.001 };
   }
   // プランどおりに（ratio 倍の強さで）打ったらどこで止まるか
-  function tryPlan(p, ratio = 1) { club = p.club; aim = p.aim; return ghost(launch(p.power * ratio, 0)); }
+  function tryPlan(p, ratio = 1) { club = p.club; aim = p.aim; spin = { ...p.spin }; return ghost(launch(p.power * ratio, 0)); }
   function usePlan(i) {
     planIdx = i;
     const p = plan();
-    club = p.club; aim = p.aim;
-    updateClub();
+    club = p.club; aim = p.aim; spin = p.spin ? { ...p.spin } : { c: 0, h: 0 };
+    updateClub(); drawSpin();
   }
 
-  function planShots() {
-    spin = { c: 0, h: 0 }; custom = null; plans = [];
+  function planShots(sp = { c: 0, h: 0 }) {
+    spin = { ...sp }; custom = null; plans = [];
     const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
     if (lie === GREEN || (d < 22 && dist(ball.x, ball.y, H.gc.x, H.gc.y) < H.gr + 4 && (lie === FAIRWAY || lie === TEE))) {
       plans = [planPutt()]; usePlan(0); return;
@@ -810,7 +818,16 @@
     };
     let pin = toPin(fullMul()), run = null;
     if (pin && pin.d < d * 0.8 && d > 60) { run = pin; pin = null; }   // 坂を長く転がして乗せるのは「せめる」
+    // 木がじゃまなときは、高い球や曲げる球でピンをねらえないかさがす
+    if (!pin && !run && !sp.c && !sp.h && tryPlan(makePlan('', 'pin', H.pin.x, H.pin.y)).tree) {
+      for (const [c, h] of [[0, 0.5], [0, 1], [-0.5, 0], [0.5, 0], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, -1]]) {
+        spin = { c, h };
+        const q = toPin(fullMul());
+        if (q) { q.name = `ピン（${spinText()}）`; pin = q; break; }
+      }
+    }
     let main = pin && safe(pin) ? pin : null;
+    spin = { ...sp };
     if (!main) {
       // 刻む：フェアウェイの真ん中で、少しずれても池や OB にならない、いちばん遠いところ
       solve(H.pin.x, H.pin.y, 1);
@@ -839,7 +856,7 @@
       }
     }
     plans.push(main);
-    if (pin && main !== pin) { pin.name = 'ピン（きけん）'; plans.push(pin); }
+    if (pin && main !== pin) { if (pin.name === 'ピン') pin.name = 'ピン（きけん）'; plans.push(pin); }
     // せめる：いっぱいに振って（金色がせまい）、ピンにいちばん近づくところ
     if (!pin) {
       const mul = fullMul() * 1.08, a0 = Math.atan2(H.pin.y - ball.y, H.pin.x - ball.x);
@@ -952,8 +969,17 @@
   // 出来（judge の結果）から、launch に渡す強さとインパクトのずれへ
   function shotOf(res) {
     const c = CLUBS[club], power = plan().power * res.r, C = c.carry * SET.dist * power * lieMul(club, lie);
-    const T2 = 2 * C * Math.tan(c.loft * Math.PI / 180) / G;   // 滞空時間の 2 乗
+    const T2 = 2 * C * Math.tan(loftOf(c) * Math.PI / 180) / G;   // 滞空時間の 2 乗
     return { power, acc: -res.f * C / (0.5 * CURVE_K * c.curve * T2 + 0.15 * C) };
+  }
+  // 球すじを変えたら、同じねらいのまま打ち方を作り直す
+  function replan(sp) {
+    const old = plan();
+    if (!old || old.putt) return;
+    planShots(sp);
+    const i = plans.findIndex((q) => q.kind === old.kind);
+    if (old.kind === 'custom' || i < 0) { spin = { ...sp }; custom = makePlan('じぶんで', 'custom', old.tx, old.ty); usePlan(-1); }
+    else usePlan(i);
   }
   // 自分でねらいを決める（コースをタップ・左右にドラッグ・矢印キー）
   function aimCustom(x, y) {
@@ -1032,11 +1058,12 @@
     }
   }
 
+  const loftOf = (c) => clamp(c.loft * (1 + 0.4 * SET.hmul * spin.h), 7, 66);   // 高い球はロフトが増える
   // 打ち出し（パター以外）。acc はインパクトのずれ
   function launch(power, acc) {
     const c = CLUBS[club];
     const C = c.carry * SET.dist * power * lieMul(club, lie) * (spin.h > 0 ? 1 - 0.06 * spin.h : 1 + 0.03 * spin.h);
-    const loft = clamp(c.loft * (1 + 0.4 * SET.hmul * spin.h), 7, 66);   // 高い球はロフトが増える
+    const loft = loftOf(c);
     const la = loft * Math.PI / 180;
     const v = Math.sqrt(C * G / Math.sin(2 * la));
     const T = 2 * v * Math.sin(la) / G;                         // 滞空時間
@@ -1082,11 +1109,12 @@
     if (state !== 'aim' || club === PT) return;
     c = clamp(Math.round(c * 2) / 2, -1, 1); h = clamp(Math.round(h * 2) / 2, -1, 1);
     if (c === spin.c && h === spin.h) return;
+    if (simple()) { sfx.tick(); replan({ c, h }); return; }
     const a0 = landAngle();
     spin = { c, h };
     aim += angDiff(a0, landAngle());
     sfx.tick();
-    updateClub(); drawSpinMini(); drawSpinPad();
+    updateClub(); drawSpin();
   }
   function shoot(power, acc, timed, raw) {
     const c = CLUBS[club];
@@ -1119,7 +1147,7 @@
     if (just) { sfx.just(); popup('ナイスインパクト!', '#ffe066'); }
     else if (timed && Math.abs(acc) > 0.08) popup(acc > 0 ? 'ひっかけ…' : 'すっぽぬけ…', '#ffb0a0');
     swing = null;
-    spin = { c: 0, h: 0 }; closeSpin(); drawSpinMini();
+    spin = { c: 0, h: 0 }; drawSpin();
     state = 'fly'; stopT = 0;
     updateClub(); updateHud();
   }
@@ -2301,67 +2329,41 @@
     updateCam(dt);
   }
 
-  // ---- 球すじの操作 ----
-  const $spinBtn = $('spinBtn'), $spinPop = $('spinPop'), $spinPad = $('spinPad'), $spinMini = $('spinMini'), $spinLbl = $('spinLbl');
+  // ---- 球すじの操作（十字ボタン。1 回押すごとに 1 段、まん中で「ふつう」にもどす） ----
+  const $spin = $('spin'), $spinBall = $('spinBall'), $spinLbl = $('spinLbl');
   function spinText() {
-    const h = spin.h > 0 ? (spin.h > 0.5 ? 'とても高い' : '高い') : spin.h < 0 ? (spin.h < -0.5 ? 'とても低い' : '低い') : '';
-    const c = spin.c < 0 ? (spin.c < -0.5 ? '左へ大きく' : '左へ') : spin.c > 0 ? (spin.c > 0.5 ? '右へ大きく' : '右へ') : '';
-    return [h, c].filter(Boolean).join('・') || 'ふつう';
+    const c = spin.c ? (Math.abs(spin.c) > 0.5 ? '大きく' : '') + (spin.c < 0 ? '左曲げ' : '右曲げ') : '';
+    const h = spin.h ? (Math.abs(spin.h) > 0.5 ? 'とても' : '') + (spin.h > 0 ? '高い' : '低い') : '';
+    return [c, h].filter(Boolean).join('・') || 'ふつう';
   }
-  function drawBallFace(cv, size, big) {
-    const d = Math.min(window.devicePixelRatio || 1, 3);
-    if (cv.width !== Math.round(size * d)) { cv.width = Math.round(size * d); cv.height = Math.round(size * d); }
-    const c = cv.getContext('2d');
+  function drawSpin() {
+    const size = 44, d = Math.min(window.devicePixelRatio || 1, 3), px = Math.round(size * d);
+    if ($spinBall.width !== px) { $spinBall.width = px; $spinBall.height = px; }
+    const c = $spinBall.getContext('2d'), m = size / 2;
     c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, size, size);
-    const m = size / 2, r = size * (big ? 0.36 : 0.42);
-    c.fillStyle = '#f4f4ee'; c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#8a8a80'; c.lineWidth = 1; c.stroke();
-    // 格子の点
-    const st = r * 0.62;
-    c.fillStyle = 'rgba(0,0,0,0.25)';
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { c.beginPath(); c.arc(m + i * st / 2, m - j * st / 2, big ? 2.5 : 1.2, 0, Math.PI * 2); c.fill(); }
-    c.strokeStyle = 'rgba(0,0,0,0.2)';
-    c.beginPath(); c.moveTo(m - r, m); c.lineTo(m + r, m); c.moveTo(m, m - r); c.lineTo(m, m + r); c.stroke();
-    const px = m + spin.c * st, py = m - spin.h * st;
-    c.fillStyle = '#e83a3a'; c.beginPath(); c.arc(px, py, big ? 9 : 4.5, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#fff'; c.lineWidth = big ? 2 : 1; c.stroke();
-    if (big) {
-      c.fillStyle = '#ffe066'; c.font = '13px DotGothic16, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('▲ 高い球', m, m - r - 12); c.fillText('▼ 低い球', m, m + r + 12);
-      c.save(); c.translate(m - r - 14, m); c.rotate(-Math.PI / 2); c.fillText('◀ 左へ曲げる', 0, 0); c.restore();
-      c.save(); c.translate(m + r + 14, m); c.rotate(Math.PI / 2); c.fillText('右へ曲げる ▶', 0, 0); c.restore();
+    c.fillStyle = '#f4f4ee'; c.beginPath(); c.arc(m, m, 19, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (!i || !j) { c.beginPath(); c.arc(m + i * 6, m + j * 6, 1.4, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#e83a3a'; c.beginPath(); c.arc(m + spin.c * 12, m - spin.h * 12, 5, 0, Math.PI * 2); c.fill();
+    $spinLbl.textContent = spinText();
+    $spin.classList.toggle('set', !!(spin.c || spin.h));
+    for (const b of $spin.querySelectorAll('button[data-c]')) {
+      const dc = +b.dataset.c, dh = +b.dataset.h, v = dc ? spin.c * dc : spin.h * dh;
+      b.classList.toggle('on', v > 0); b.disabled = v >= 1;
     }
-    return { m, st };
   }
-  function spinShort() {
-    const h = spin.h > 0.5 ? '超高' : spin.h > 0 ? '高' : spin.h < -0.5 ? '超低' : spin.h < 0 ? '低' : '';
-    const c = spin.c < -0.5 ? '←←' : spin.c < 0 ? '←' : spin.c > 0.5 ? '→→' : spin.c > 0 ? '→' : '';
-    return (h + ' ' + c).trim() || '球すじ';
-  }
-  function drawSpinMini() { drawBallFace($spinMini, 40, false); $spinLbl.textContent = spinShort(); $spinBtn.classList.toggle('set', !!(spin.c || spin.h)); }
-  let padGeom = null;
-  function drawSpinPad() { if (!$spinPop.classList.contains('hidden')) padGeom = drawBallFace($spinPad, 200, true); $('spinTxt').textContent = spinText(); }
-  function openSpin() { if (state !== 'aim' || club === PT) return; $spinPop.classList.remove('hidden'); drawSpinPad(); }
-  function closeSpin() { $spinPop.classList.add('hidden'); }
-  $spinBtn.addEventListener('click', () => { audio(); if ($spinPop.classList.contains('hidden')) openSpin(); else closeSpin(); });
-  let padDrag = false;
-  function padAt(e) {
-    const r = $spinPad.getBoundingClientRect();
-    const x = (e.clientX - r.left) * 200 / r.width, y = (e.clientY - r.top) * 200 / r.height;
-    setSpin((x - padGeom.m) / padGeom.st, (padGeom.m - y) / padGeom.st);
-  }
-  $spinPad.addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); padDrag = true; $spinPad.setPointerCapture(e.pointerId); padAt(e); });
-  $spinPad.addEventListener('pointermove', (e) => { if (padDrag) padAt(e); });
-  $spinPad.addEventListener('pointerup', () => { padDrag = false; });
-  $spinPad.addEventListener('pointercancel', () => { padDrag = false; });
-  $('spinReset').addEventListener('click', () => setSpin(0, 0));
-  $('spinOk').addEventListener('click', () => closeSpin());
-  drawSpinMini();
+  $spin.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button');
+    if (!b || state !== 'aim') return;
+    e.preventDefault(); audio();
+    if (b.dataset.c) setSpin(spin.c + b.dataset.c * 0.5, spin.h + b.dataset.h * 0.5); else setSpin(0, 0);
+  });
+  drawSpin();
 
   // ---- 入力 ----
   function rotateAim(deg) {
     if (state !== 'aim') return;
-    if (simple()) { turnCustom(aim + deg * Math.PI / 180); return; }
+    if (simple()) { turnCustom(plan().dir + deg * Math.PI / 180); return; }
     aim += deg * Math.PI / 180;
   }
   // 押しっぱなしで回し続ける
@@ -2398,7 +2400,7 @@
     if (state === 'intro') { endIntro(); return; }
     if (state === 'swing' || state === 'fly') { swingPress(); return; }
     if (state !== 'aim') return;
-    dragging = { x: e.clientX, y: e.clientY, aim0: aim, lift0: cam3.lift, moved: false, axis: null }; canvas.setPointerCapture(e.pointerId);
+    dragging = { x: e.clientX, y: e.clientY, aim0: simple() && plan() && !plan().putt ? plan().dir : aim, lift0: cam3.lift, moved: false, axis: null }; canvas.setPointerCapture(e.pointerId);
     if (!view3d) aimAt(e);
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -2465,7 +2467,8 @@
     const fine = e.shiftKey ? 0.2 : 1;
     if (simple()) {
       if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); rotateAim((k === 'ArrowLeft' ? -1 : 1) * fine); }
-      else if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); if (state === 'aim') turnCustom(aim, (k === 'ArrowUp' ? 5 : -5) * fine); }
+      else if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); if (state === 'aim') turnCustom(plan().dir, (k === 'ArrowUp' ? 5 : -5) * fine); }
+      else if (spinKey(k)) return;
       else if (k === 'c' || k === 'C' || k === 'Tab') { e.preventDefault(); $planBtn.click(); }
       return;
     }
@@ -2474,11 +2477,13 @@
     else if (k === 'ArrowRight' || k === 'd' || k === 'D') { e.preventDefault(); rotateAim(step); }
     else if (k === 'ArrowUp' || k === 'w' || k === 'W') { e.preventDefault(); changeClub(-1); }
     else if (k === 'ArrowDown' || k === 's' || k === 'S') { e.preventDefault(); changeClub(1); }
-    else if (k === 'q' || k === 'Q') setSpin(spin.c - 0.5, spin.h);
-    else if (k === 'e' || k === 'E') setSpin(spin.c + 0.5, spin.h);
-    else if (k === 'r' || k === 'R') setSpin(spin.c, spin.h + 0.5);
-    else if (k === 'f' || k === 'F') setSpin(spin.c, spin.h - 0.5);
+    else spinKey(k);
   });
+  function spinKey(k) {
+    const v = { q: [-0.5, 0], e: [0.5, 0], r: [0, 0.5], f: [0, -0.5] }[k.toLowerCase()];
+    if (v) setSpin(spin.c + v[0], spin.h + v[1]);
+    return !!v;
+  }
 
   // ---- 画面（タイトル・メニュー） ----
   function showOverlay(html) { overlay.innerHTML = `<div class="panel">${html}</div>`; overlay.classList.remove('hidden'); }
@@ -2521,11 +2526,12 @@
         '遠くへ打つとき・ラフ・バンカー・「せめる」は金色がせまい。早く止めると手前の左、遅いと奥の右へ',
         '<b>パーフェクト 3 連続</b>で、次のショットがよく飛ぶスーパーショットに',
         `コースを${isTouch ? 'タップ' : 'クリック'}すると好きな所をねらえる。左右にドラッグで向き、上下にドラッグで上から見る`,
+        '右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。ねらいはキャディが合わせる。木がじゃまなときは、よける球もすすめてくれる',
         '飛んでいる間に押すと早送り。池・OB は 1 打罰',
-        ...(isTouch ? [] : ['キー：スペース ショット・C ねらい・←→ 向き・↑↓ 距離・V 3D／上から・Esc メニュー'])] : [
+        ...(isTouch ? [] : ['キー：スペース ショット・C ねらい・←→ 向き・↑↓ 距離・Q/E 曲げる・R/F 高さ・V 3D／上から・Esc メニュー'])] : [
         `コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ`,
         '<b>ショット</b>で針が動き、もう一度で<b>パワー</b>。右はしから戻ってくる針を<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右）',
-        '右下の<b>球すじ</b>で左右に曲げたり、高い球・低い球を打てる',
+        '右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）',
         '左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は下り',
         ...(isTouch ? [] : ['キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 高さ・スペース ショット・V 3D／上から・W/S 視点・Esc メニュー'])]
       ).map((t) => `<li>${t}</li>`).join('')}</ul>
