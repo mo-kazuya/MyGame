@@ -46,13 +46,24 @@
     { name: '池', shot: 999, putt: 999, rest: 0, err: 1 },
   ];
   // クラブセット
-  //   dist: 飛距離  curve: ねらって曲げる大きさ  hmul: 高い球・低い球の差  just: ジャストの帯の幅
-  //   miss: インパクトのずれによる曲がり  keep: 落ちてからの転がり
+  //   dist: 飛距離  curve: ねらって曲げる大きさ  hmul: 高い球・低い球の差  just: 金色・ジャストの帯の幅
+  //   miss: インパクトのずれによる曲がり  keep: 落ちてからの転がり  back / top: 強いスピンで戻る・走る速さ
+  //   combo: 何連続でスーパーショットか  sup: そのときの飛距離  near: ピンをねらうときのばらつき
+  //   tough: ラフ・バンカーでも金色がせまくならない  easySpin: 1 回押すだけで強いスピン
+  //   col: 色  trail: 軌道の形  fx: インパクトの絵の大きさ  stat: 画面の目もり（飛距離・曲げ・スピン・金色）
+  const BASE = { dist: 1, curve: 1, hmul: 1, just: 1, miss: 1, keep: 1, back: 1, top: 1, combo: 3, sup: 1.15, near: 1, fx: 1 };
   const SETS = {
-    standard: { name: 'バランス', desc: 'くせのない標準セット', dist: 1, curve: 1, hmul: 1, just: 1, miss: 1, keep: 1 },
-    power: { name: 'パワー', desc: '飛距離 +10%・よく転がる。曲げはほとんどきかず、ジャストの帯がせまい', dist: 1.1, curve: 0.35, hmul: 0.55, just: 0.7, miss: 1, keep: 1.15 },
-    tech: { name: '技巧派', desc: '飛距離 -10%。大きく曲げられ高さも自在、ジャストの帯が広くミスも曲がりにくい', dist: 0.9, curve: 1.9, hmul: 1.4, just: 1.6, miss: 0.7, keep: 0.85 },
-    spin: { name: 'スピン', desc: '飛距離 -4%。スピンがよくかかり、グリーンでピタッと止まる', dist: 0.96, curve: 1.2, hmul: 1.1, just: 1, miss: 1, keep: 0.5 },
+    standard: { ...BASE, name: 'バランス', col: [110, 220, 110], stat: [3, 3, 3, 3], combo: 2,
+      skill: 'のりのり', desc: '2 連続パーフェクトで、もうスーパーショット（ほかは 3 連続）', desc2: 'くせがなく、どんなコースでも同じように打てる' },
+    power: { ...BASE, name: 'パワー', col: [255, 96, 64], stat: [5, 1, 2, 1], trail: 'thick', fx: 1.3,
+      dist: 1.18, curve: 0.3, hmul: 0.5, just: 0.68, keep: 1.35, back: 0.6, top: 1.35, sup: 1.25,
+      skill: 'かっとばし', desc: 'とにかく飛んで、よく転がる。スーパーショットは 25% 増し。金色はせまい', desc2: 'とにかく飛んで、よく転がる。曲げられず、白い帯はせまい' },
+    tech: { ...BASE, name: '技巧派', col: [90, 180, 255], stat: [1, 5, 3, 5], trail: 'star',
+      dist: 0.88, curve: 2.3, hmul: 1.5, just: 1.6, miss: 0.5, keep: 0.85, tough: true,
+      skill: 'どこからでも', desc: 'ラフやバンカーでも金色がせまくならない。ぐいっと大きく曲がる。飛ばない', desc2: 'ラフやバンカーでもミスが大きくならない。ぐいっと大きく曲がる。飛ばない' },
+    spin: { ...BASE, name: 'スピン', col: [205, 130, 255], stat: [2, 3, 5, 3], trail: 'coil',
+      dist: 0.94, curve: 1.2, hmul: 1.1, keep: 0.4, back: 1.45, near: 0.65, easySpin: true,
+      skill: 'ギュルギュル', desc: '▲▼を 1 回押すだけで強いスピン。戻りは 2 倍で、ピンのそばにピタッと止まる', desc2: '▲▼を 1 回押すだけで強いスピン。戻りは 2 倍で、グリーンでピタッと止まる' },
   };
   let SET = SETS.standard;
   const justW = () => JUST * SET.just;
@@ -749,7 +760,7 @@
   // 金色を外したときの強さのずれ（miss）と左右のずれ（side）
   const ZONE = { near: 0.04, far: 0.026, putt: 0.058, puttMin: 0.015, err: 4, errK: 0.085, miss: 1.7, side: 1.2 };
   const plan = () => (planIdx < 0 ? custom : plans[planIdx]);
-  const superReady = () => streak >= 3;
+  const superReady = () => streak >= SET.combo;
   const needleSpeed = () => 0.95 * (opts.course === 'arashi' ? 1.12 : 1) * (club === PT ? 0.9 : 1) * Math.min(1, 0.6 + shotsMade * 0.1);
 
   // 本番と同じ計算で、球がどうなるかを先に調べる
@@ -766,7 +777,7 @@
   }
   const bad = (g) => g.lie === WATER || g.lie === OB || g.tree;
   const flyDist = (p) => { const l = predict(p).land; return dist(ball.x, ball.y, l.x, l.y); };
-  const fullMul = () => (superReady() ? 1.15 : 1);
+  const fullMul = () => (superReady() ? SET.sup : 1);
   // (tx, ty) に落とすクラブと強さを決める（club と aim を書きかえる）。とどかなければ、とどく所まで
   function solve(tx, ty, mul) {
     const d = dist(ball.x, ball.y, tx, ty);
@@ -921,7 +932,7 @@
     if (p.putt) w = clamp(ZONE.putt - p.d * 0.0035, ZONE.puttMin, 0.055);
     else {
       w = ZONE.near + (ZONE.far - ZONE.near) * clamp((p.d - 60) / 170, 0, 1);
-      w *= lie === ROUGH ? 0.78 : lie === BUNKER ? 0.65 : 1;
+      if (!SET.tough) w *= lie === ROUGH ? 0.78 : lie === BUNKER ? 0.65 : 1;
       if (p.kind === 'attack') w *= 0.75;
       w *= SET.just;
     }
@@ -934,7 +945,7 @@
     if (ae <= z.w) {
       if (p.putt) return { v: 'perfect', r: 1, f: 0 };
       // パーフェクトでも、ピンをねらうときは少しばらつく（毎回べったりだとパットがなくなる）
-      const err = (p.kind === 'pin' ? 1 : 0.4) * (ZONE.err + p.d * ZONE.errK) / Math.max(8, p.d);
+      const err = (p.kind === 'pin' ? SET.near : 0.4) * (ZONE.err + p.d * ZONE.errK) / Math.max(8, p.d);
       return { v: 'perfect', r: 1 + gauss() * err, f: gauss() * err * 0.8 };
     }
     const k = ZONE.miss * (1 + 14 / Math.max(10, p.d));   // 短い寄せほど、ずれの割合が大きい
@@ -956,7 +967,7 @@
     swing.res = res; swing.power = swing.g;
     superOn = superReady() && !p.putt;
     if (res.v === 'perfect') {
-      if (superOn) streak = 0; else if (!p.putt || p.d > 1.5) streak = Math.min(3, streak + 1);
+      if (superOn) streak = 0; else if (!p.putt || p.d > 1.5) streak = Math.min(SET.combo, streak + 1);
       flash = 1; sfx.perfect(streak);
       popup(superOn ? 'スーパーショット!!' : 'パーフェクト!', '#ffe066', 1.2);
       if (superReady()) popup('次はスーパーショット!', '#ffb050', 1.5, 28);
@@ -1087,7 +1098,7 @@
       cx: lx * k, cy: ly * k,
       // 低い球はよく転がり、高い球はすぐ止まる（打ち出しの角度による速さのちがいはならす）
       km: SET.keep * (spin.h > 0 ? 1 - 0.45 * spin.h : 1 - 0.4 * spin.h) * vhN / vh,
-      sh: Math.abs(spin.h) >= 1 ? Math.sign(spin.h) : 0,   // 強いスピン（1：バック、-1：トップ）
+      sh: Math.abs(spin.h) >= (SET.easySpin ? 0.5 : 1) ? Math.sign(spin.h) : 0,   // 強いスピン（1：バック、-1：トップ）
       wm: 1 + 0.25 * spin.h,   // 高い球は風に流されやすい
     };
   }
@@ -1138,7 +1149,7 @@
       else acc -= Math.sign(acc) * justW() * 0.5;
       if (power > 1) acc *= 1 + (power - 1) * 6;
     }
-    if (!raw) acc *= LIE[lie].err * (lie === BUNKER && c.id === 'SW' ? 0.75 : 1) * (c.putter ? 1 : SET.miss);
+    if (!raw) acc *= (SET.tough ? 1 : LIE[lie].err) * (lie === BUNKER && c.id === 'SW' ? 0.75 : 1) * (c.putter ? 1 : SET.miss);
     lastShot = { club, from: shotFrom, lie, just, putt: !!c.putter, acc };
     startImpact(timed ? (just ? 1 : Math.abs(acc) > 0.08 ? 0.35 : 0.65) : swing && swing.res ? ({ perfect: 1, good: 0.65 }[swing.res.v] || 0.35) : 0.65);
     ball.club = club; physT = 0;
@@ -1258,7 +1269,7 @@
     if (b.first && b.sh && grip) {
       const v = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / v, uy = b.vy / v;
       // バックは、ロフトの大きいクラブほど強く戻る。トップは、転がるはずだった勢いをためて出す
-      const k = b.sh > 0 ? -(SPIN.back + SPIN.loft * clamp((CLUBS[b.club].loft - 20) / 33, 0, 1)) * Math.min(1, impact / 22) * (1.4 - 0.4 * SET.keep) : Math.max(SPIN.top, v);
+      const k = b.sh > 0 ? -(SPIN.back + SPIN.loft * clamp((CLUBS[b.club].loft - 20) / 33, 0, 1)) * Math.min(1, impact / 22) * SET.back : Math.max(SPIN.top, v) * SET.top;
       b.kick = { x: ux * k, y: uy * k };
       b.vx = ux * Math.min(v, SPIN.hop); b.vy = uy * Math.min(v, SPIN.hop); b.vz = SPIN.up; b.z = 0.001;
       b.first = false;
@@ -1748,7 +1759,7 @@
   // 打った瞬間。q は出来（1：パーフェクト、0.65：ふつう、0.35：ミス）。良いほど大きくはでに
   function startImpact(q) {
     const F = CLUB_FX[club];
-    impact = { t: 0, club, q, x: ball.x, y: ball.y, a: aim, seed: rnd() * 9, size: F.size * (0.5 + 0.5 * q) };
+    impact = { t: 0, club, q, x: ball.x, y: ball.y, a: aim, seed: rnd() * 9, size: F.size * (0.5 + 0.5 * q) * (club === PT ? 1 : SET.fx) };
     hitStop = q >= 1 && club !== PT ? 0.07 : 0;
     shake = calm || club === PT ? 0 : q * (club <= 1 ? 1 : 0.45);
     if (club !== PT) burst(ball.x, ball.y, rgba(F.col), Math.round(14 * q), 7, 0.2);
@@ -1880,7 +1891,9 @@
   }
   const mixCol = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   // 球の軌道：クラブの色。うしろほどうすく。スーパーショットは虹色
+  // クラブセットで形も変わる（パワー：太い、スピン：らせん、技巧派：星がならぶ）
   function drawTrail(pts, w) {
+    if (SET.trail === 'thick') w *= 2.3;
     const n = pts.length - 1, col = CLUB_FX[shotClub].col, now = performance.now() / 6;
     if (n < 1) return;
     ctx.save(); ctx.lineCap = 'round';
@@ -1891,6 +1904,29 @@
       if (!a || !b || v < from) continue;
       ctx.strokeStyle = from ? `rgba(255,255,255,${(v - from) / (1 - from)})` : hue(i, al * (0.45 + 0.55 * v));
       ctx.lineWidth = w * k * (0.5 + 0.5 * v); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    if (SET.trail && SET.trail !== 'thick') {
+      // 画面の上で同じ間かくになるように、球のほうからたどる
+      const coil = SET.trail === 'coil', gap = w * (coil ? 1 : 14), R = w * 3.2;
+      let run = 0, next = coil ? 0 : gap, prev = null;
+      ctx.lineWidth = Math.max(PIXW, w * 0.8);
+      for (let i = n; i > 0 && run < 1500; i--) {
+        const a = pts[i], b = pts[i - 1];
+        if (!a || !b) { prev = null; continue; }
+        const L = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / (L || 1), uy = (b.y - a.y) / (L || 1), al = 0.35 + 0.65 * i / n;
+        for (; next <= run + L && run < 1500; next += gap) {
+          const x = a.x + ux * (next - run), y = a.y + uy * (next - run);
+          if (coil) {
+            const ph = next / w * 0.42 + now * 0.09, o = Math.sin(ph) * R * Math.min(1, next / (w * 8)), q = { x: x - uy * o, y: y + ux * o };
+            if (prev) { ctx.strokeStyle = rgba(Math.cos(ph) > 0 ? [255, 255, 255] : SET.col, Math.cos(ph) > 0 ? al : al * 0.6); ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(q.x, q.y); ctx.stroke(); }
+            prev = q;
+          } else {
+            const q = w * (3.6 + 1.2 * Math.sin(now * 0.05 + next));
+            ctx.fillStyle = `rgba(255,255,255,${al})`; starPath(x, y, 4, q, q * 0.32); ctx.fill(); ctx.fillStyle = rgba(SET.col, al); starPath(x, y, 4, q * 0.5, q * 0.2); ctx.fill();
+          }
+        }
+        run += L;
+      }
     }
     ctx.restore();
   }
@@ -1929,7 +1965,7 @@
   function wear(i) { outfit = i; }
   // しぐさ：ときどきまばたきして、ねらう先をちらっと見る
   function golferLook(ci) {
-    const t = performance.now() / 1000, o = { ...golferPose(), club: clubKind(ci), tint: CLUB_FX[ci].col, t, blink: t % 3.4 < 0.13 };
+    const t = performance.now() / 1000, o = { ...golferPose(), club: clubKind(ci), tint: CLUB_FX[ci].col, shaft: SET.col, t, blink: t % 3.4 < 0.13 };
     if (state === 'aim' || state === 'intro') { const q = t % 6, u = clamp(Math.min(q - 3.6, 5.2 - q) / 0.25, 0, 1); o.look = -0.42 + 1.1 * u; o.up = u; }
     return o;
   }
@@ -2219,21 +2255,23 @@
   function drawHudSimple() {
     if (state === 'aim' || state === 'swing' || state === 'fly' || state === 'msg') {
       const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
-      const hard = lie === ROUGH || lie === BUNKER, tip = (state === 'aim' || state === 'swing') && hard ? `${LIE[lie].name}：金色がせまい` : '';
+      const hard = lie === ROUGH || lie === BUNKER, tip = (state === 'aim' || state === 'swing') && hard ? `${LIE[lie].name}：${SET.tough ? 'へっちゃら!' : '金色がせまい'}` : '';
       ctx.font = '12px DotGothic16, monospace';
       const w = Math.max(116, tip ? ctx.measureText(tip).width + 18 : 0);
-      panel(8, 8, w, tip ? 82 : 64);
+      panel(8, 8, w, tip ? 100 : 82);
+      ctx.fillStyle = rgba(SET.col); ctx.fillRect(9, 9, 4, (tip ? 100 : 82) - 2);
       ctx.textAlign = 'left'; ctx.fillStyle = '#c8e0c0'; ctx.fillText('ピンまで', 17, 27);
       ctx.fillStyle = '#ffe066'; ctx.font = '22px DotGothic16, monospace'; ctx.fillText(d < 10 ? d.toFixed(1) + 'y' : yd(d), 68, 31);
       // 連続パーフェクト
       const on = superReady() && (performance.now() % 500 < 300);
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < SET.combo; i++) {
         ctx.fillStyle = i < streak ? (on ? '#fff0b0' : '#ff9a30') : 'rgba(255,255,255,0.2)';
         ctx.fillRect(17 + i * 14, 45, 11, 11);
       }
       ctx.font = '12px DotGothic16, monospace'; ctx.fillStyle = superReady() ? '#ffb050' : '#c8e0c0';
-      ctx.fillText(superReady() ? 'スーパー!' : '連続', 62, 55);
-      if (tip) { ctx.fillStyle = lie === BUNKER ? '#ffe0a0' : '#d0e8b0'; ctx.fillText(tip, 17, 78); }
+      ctx.fillText(superReady() ? 'スーパー!' : '連続', 20 + SET.combo * 14, 55);
+      ctx.fillStyle = rgba(SET.col); ctx.fillText(`${SET.name}セット`, 17, 75);
+      if (tip) { ctx.fillStyle = lie === BUNKER ? '#ffe0a0' : '#d0e8b0'; ctx.fillText(tip, 17, 94); }
     }
     drawMiniMap();
   }
@@ -2505,7 +2543,7 @@
   const $spin = $('spin'), $spinBall = $('spinBall'), $spinLbl = $('spinLbl');
   function spinText() {
     const c = spin.c ? (Math.abs(spin.c) > 0.5 ? '大きく' : '') + (spin.c < 0 ? '左曲げ' : '右曲げ') : '';
-    const h = spin.h >= 1 ? 'バックスピン' : spin.h <= -1 ? 'トップスピン' : spin.h > 0 ? '高い' : spin.h < 0 ? '低い' : '';
+    const k = SET.easySpin ? 0.5 : 1, h = spin.h >= k ? (spin.h > k ? '強い' : '') + 'バックスピン' : spin.h <= -k ? (spin.h < -k ? '強い' : '') + 'トップスピン' : spin.h > 0 ? '高い' : spin.h < 0 ? '低い' : '';
     return [c, h].filter(Boolean).join('・') || 'ふつう';
   }
   function drawSpin() {
@@ -2686,6 +2724,13 @@
       Object.entries(table).map(([k, v]) => `<button data-opt="${name}" data-val="${k}" class="${opts[name] === k ? 'on' : ''}">${v.name}</button>`).join('')
     }</div></div>`;
   }
+  // クラブセットを選ぶ所：目もりと、とくい技
+  function setPicker() {
+    const bar = (label, v) => `<div>${label}<span>${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= v ? 'on' : ''}"></i>`).join('')}</span></div>`;
+    return `<div class="sets" style="--set:${rgba(SET.col)}">${optRow('set', 'クラブセット', SETS)}
+      <div class="setcard"><div class="bars">${['飛距離', '曲げ', 'スピン', simple() ? '金色' : '白い帯'].map((l, i) => bar(l, SET.stat[i])).join('')}</div>
+      <p><b>${SET.skill}</b>${simple() ? SET.desc : SET.desc2}</p></div></div>`;
+  }
   const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   function showTitle() {
     state = 'title';
@@ -2697,7 +2742,8 @@
       </div>` : '<p class="sub1">じっくりモード（3 回押し）</p>'}
       ${optRow('course', 'コース', COURSES)}
       <p class="bests">${courseDesc()}</p>
-      ${save ? `<button class="go" data-act="continue">▶ つづきから（HOLE ${save.scores.length + 1}）</button><br>` : ''}
+      ${setPicker()}
+      ${save ? `<button class="go" data-act="continue">▶ つづきから（HOLE ${save.scores.length + 1}・${(SETS[save.set] || SETS.standard).name}）</button><br>` : ''}
       <button class="${save ? 'sub' : 'go'}" data-act="start">${save ? '最初から' : '▶ 9ホールまわる'}</button>
       <p class="bests">ベストスコア <b>${best || '—'}</b>　★ ${starSum(opts.course)}/${st.length * 3}</p>
       <div class="opt"><span class="lbl">1 ホールだけ遊ぶ</span><div class="holes">${st.map((v, i) =>
@@ -2711,20 +2757,19 @@
     showOverlay(`<h2>せってい・遊び方</h2>
       ${optRow('swing', 'そうさ', SWINGS)}
       <p class="bests">${SWINGS[opts.swing].desc}</p>
-      ${optRow('set', 'クラブセット', SETS)}
-      <p class="bests">${SET.desc}</p>
+      ${setPicker()}
       ${simple() ? '' : optRow('wind', '風', WINDS)}
       <ul class="rules">${(simple() ? [
         '<b>ねらい</b>ボタンで、安全に行くか、攻めるか、★をとりに行くかを選ぶ',
         '遠くへ打つとき・ラフ・バンカー・「せめる」は金色がせまい。早く止めると手前の左、遅いと奥の右へ',
-        '<b>パーフェクト 3 連続</b>で、次のショットがよく飛ぶスーパーショットに',
+        `<b>パーフェクト ${SET.combo} 連続</b>で、次のショットがよく飛ぶスーパーショットに`,
         `コースを${isTouch ? 'タップ' : 'クリック'}すると好きな所をねらえる。左右にドラッグで向き、上下にドラッグで上から見る`,
-        '右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。▲を 2 回で<b>バックスピン</b>、▼を 2 回で<b>トップスピン</b>。ねらいはキャディが合わせる。木がじゃまなときは、よける球もすすめてくれる',
+        `右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。▲を ${SET.easySpin ? 1 : 2} 回で<b>バックスピン</b>、▼を ${SET.easySpin ? 1 : 2} 回で<b>トップスピン</b>。ねらいはキャディが合わせる。木がじゃまなときは、よける球もすすめてくれる`,
         '飛んでいる間に押すと早送り。池・OB は 1 打罰',
         ...(isTouch ? [] : ['キー：スペース ショット・C ねらい・←→ 向き・↑↓ 距離・Q/E 曲げる・R/F 高さ・V 3D／上から・Esc メニュー'])] : [
         `コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ`,
         '<b>ショット</b>で針が動き、もう一度で<b>パワー</b>。右はしから戻ってくる針を<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右）',
-        '右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。▲を 2 回で<b>バックスピン</b>、▼を 2 回で<b>トップスピン</b>',
+        `右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。▲を ${SET.easySpin ? 1 : 2} 回で<b>バックスピン</b>、▼を ${SET.easySpin ? 1 : 2} 回で<b>トップスピン</b>`,
         '左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は下り',
         ...(isTouch ? [] : ['キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 高さ・スペース ショット・V 3D／上から・W/S 視点・Esc メニュー'])]
       ).map((t) => `<li>${t}</li>`).join('')}</ul>
@@ -2758,7 +2803,7 @@
       store.set(b.dataset.opt, b.dataset.val);
       SET = SETS[opts.set];
       const top = overlay.firstChild.scrollTop;
-      if (b.dataset.opt === 'course') showTitle(); else showSettings();
+      if (overlay.querySelector('[data-act=start]')) showTitle(); else showSettings();
       overlay.firstChild.scrollTop = top;
       return;
     }

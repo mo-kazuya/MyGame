@@ -110,7 +110,7 @@ window.GolferArt = (function () {
     const cd = norm(mix(dir(ha + cock), V(-0.85, 0.3, -0.75), putt ? 0 : ease(0.6, 1, f))), tip = add(hand, mul(cd, (L - R) * (1 + 0.3 * Math.max(back, fin) * (putt ? 0 : 1))));
     arm(S[0], hand); arm(S[1], add(hand, mul(cd, -0.07)));
     glove(hand, SKIN); glove(add(hand, mul(cd, -0.08)), WHITE);
-    limb(add(hand, mul(cd, -0.16)), tip, 0.024, 0.02, SHAFT);
+    limb(add(hand, mul(cd, -0.16)), tip, 0.024, 0.02, o.shaft ? mix(SHAFT, o.shaft, 0.75) : SHAFT);
     // ヘッド：ドライバーは丸く大きく、アイアンはうすく、パターは横長
     const n = cross(e2, e1), toe = norm(add(mul(cd, e1[0]), mul(n, n[0]))), CF = [toe, norm(cross(e2, toe)), e2];
     parts.tip = add(tip, mul(toe, 0.05));
