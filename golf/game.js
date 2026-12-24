@@ -180,12 +180,12 @@
   function addStars(k, i, v) { const a = starsOf(k); a[i] |= v; store.set('stars.' + k, JSON.stringify(a)); }
   // スターの数でふえる服（need 個で着られる。trail は球の尾の色）
   const OUTFITS = [
-    { name: 'ひだまり', need: 0, shirt: [226, 70, 56], shirtD: [170, 44, 40], pants: [44, 58, 110], pantsD: [30, 40, 80], cap: [250, 250, 250], trail: '255,255,255' },
-    { name: 'わかば', need: 5, shirt: [70, 190, 90], shirtD: [40, 130, 60], pants: [240, 236, 220], pantsD: [200, 190, 170], cap: [40, 110, 60], trail: '150,255,160' },
-    { name: 'あおぞら', need: 12, shirt: [70, 160, 240], shirtD: [40, 110, 190], pants: [250, 250, 250], pantsD: [200, 205, 215], cap: [30, 80, 170], trail: '140,215,255' },
-    { name: 'さくら', need: 20, shirt: [255, 150, 190], shirtD: [215, 100, 145], pants: [250, 250, 250], pantsD: [215, 200, 210], cap: [255, 120, 170], trail: '255,170,210' },
-    { name: 'よぞら', need: 30, shirt: [70, 60, 140], shirtD: [45, 38, 100], pants: [36, 34, 50], pantsD: [22, 20, 34], cap: [150, 130, 230], trail: '190,160,255' },
-    { name: 'おうごん', need: 42, shirt: [255, 205, 60], shirtD: [205, 150, 30], pants: [70, 40, 20], pantsD: [46, 26, 12], cap: [255, 230, 130], trail: '255,215,70' },
+    { name: 'ひだまり', need: 0, shirt: [232, 84, 66], pants: [56, 78, 150], cap: [255, 255, 255], band: [232, 84, 66], pom: [232, 84, 66], shoe: [255, 255, 255], trail: '255,255,255' },
+    { name: 'わかば', need: 5, shirt: [92, 196, 104], pants: [246, 240, 222], cap: [70, 158, 84], band: [255, 224, 110], pom: [255, 224, 110], shoe: [150, 96, 56], trail: '150,255,160' },
+    { name: 'あおぞら', need: 12, shirt: [86, 176, 246], pants: [255, 255, 255], cap: [255, 255, 255], band: [48, 116, 214], pom: [86, 176, 246], shoe: [48, 116, 214], trail: '140,215,255' },
+    { name: 'さくら', need: 20, shirt: [255, 160, 196], pants: [255, 250, 250], cap: [255, 196, 218], band: [240, 104, 156], pom: [255, 255, 255], shoe: [240, 104, 156], trail: '255,170,210' },
+    { name: 'よぞら', need: 30, shirt: [104, 88, 190], pants: [58, 54, 96], cap: [58, 54, 120], band: [255, 214, 90], pom: [255, 214, 90], shoe: [255, 255, 255], trail: '190,160,255' },
+    { name: 'おうごん', need: 42, shirt: [255, 206, 74], pants: [150, 84, 44], cap: [255, 226, 120], band: [214, 60, 52], pom: [255, 255, 255], shoe: [214, 60, 52], trail: '255,215,70' },
   ];
   let outfit = parseInt(store.get('outfit', '0'), 10) || 0;
   if (!OUTFITS[outfit] || OUTFITS[outfit].need > starTotal()) outfit = 0;
@@ -1532,6 +1532,8 @@
     if (l < 3) { dx = Math.cos(aim); dy = Math.sin(aim); l = 1; }
     dx /= l; dy /= l;
     const bh = gh(ball.x, ball.y) + ball.z;
+    // カップイン：喜ぶゴルファーの全身とカップが入るところまで引く
+    if (state === 'holed') return { e: [ball.x - dx * 7.5, ball.y - dy * 7.5, Math.max(gh(ball.x - dx * 7.5, ball.y - dy * 7.5) + 1.5, bh + 2.4)], t: [ball.x, ball.y, bh + 1], k: 7 };
     const back = lastShot && lastShot.putt ? 4 : 16, up = lastShot && lastShot.putt ? 1.8 : 6;
     const ex = ball.x - dx * back, ey = ball.y - dy * back;
     return { e: [ex, ey, Math.max(gh(ex, ey) + up, bh + up * 0.5)], t: [ball.x, ball.y, bh], k: lastShot && lastShot.putt ? 4 : 2.5 };
@@ -1704,134 +1706,71 @@
     if ((state === 'fly' || state === 'msg') && shotFrom) return { x: shotFrom.x, y: shotFrom.y, a: shotAim, club: shotClub };
     return null;
   }
-  const smooth01 = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
-
-  // 横から見たドット絵（48×56 ドット、右向き）を毎回描く
-  const GS_W = 48, GS_H = 56;
-  const gsCanvas = document.createElement('canvas'); gsCanvas.width = GS_W; gsCanvas.height = GS_H;
-  const gsCtx = gsCanvas.getContext('2d');
-  const GCOL = {
-    out: [20, 24, 30], skin: [240, 192, 140], shoe: [250, 250, 250], glove: [255, 255, 255], shaft: [200, 208, 216], head: [90, 96, 110], hair: [70, 44, 24],
-  };
-  function wear(i) { outfit = i; const o = OUTFITS[i]; for (const k of ['shirt', 'shirtD', 'pants', 'pantsD', 'cap']) GCOL[k] = o[k]; }
-  wear(outfit);
-  const css = (c) => `rgb(${c.join(',')})`;
-  function golferSprite(pose, ci) {
-    const img = gsCtx.createImageData(GS_W, GS_H), d = img.data;
-    const put = (x, y, c) => {
-      x = Math.round(x); y = Math.round(y);
-      if (x < 0 || y < 0 || x >= GS_W || y >= GS_H) return;
-      const k = (y * GS_W + x) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
-    };
-    const line = (x0, y0, x1, y1, w, c) => {
-      const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))) + 1;
-      for (let i = 0; i <= n; i++) {
-        const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
-        for (let oy = 0; oy < w; oy++) for (let ox = 0; ox < w; ox++) put(x - (w - 1) / 2 + ox, y - (w - 1) / 2 + oy, c);
-      }
-    };
-    const disc = (cx, cy, r, c) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + r * 0.6) put(cx + x, cy + y, c); };
-    const C = CLUBS[ci], putter = !!C.putter;
-    const { b, f } = pose;
-    const up = putter ? 0 : smooth01(0.25, 1, f);   // フィニッシュで体が起きる
-    const turn = putter ? 0 : smooth01(0.1, 1, Math.min(b, 1)) - up * 0.6;
-    const hip = [21 - up, 34], sh = [28 - up * 5 - turn * 1.5, 22 - up * 2], hd = [31 - up * 6 - turn * 1.5, 16 - up * 3];
-    const ft = [[17, 54], [28, 54]], kn = [[19 + up, 45], [26 - up * 2, 45]];
-    // 腕とクラブの角度（画面の上で、下向きが 90°）
-    let arm, cock;
-    if (putter) { arm = 82 + 30 * b - 34 * f; cock = 0; }
-    else if (f > 0) { arm = 80 - 235 * f; cock = -70 * smooth01(0.3, 1, f); }
-    else { arm = 80 + 168 * b; cock = 100 * smooth01(0.25, 0.9, b); }
-    const rad = (a) => a * Math.PI / 180;
-    const AL = putter ? 10 : 11;
-    const hand = [sh[0] + Math.cos(rad(arm)) * AL, sh[1] + Math.sin(rad(arm)) * AL];
-    const CL = putter ? 15 : C.id === '1W' ? 22 : C.id === '3W' ? 21 : C.id === 'SW' || C.id === 'PW' ? 17 : 19;
-    const ca = rad(arm - (putter ? 8 : 19) + cock);
-    const tip = [hand[0] + Math.cos(ca) * CL, hand[1] + Math.sin(ca) * CL];
-    const clubBehind = !putter && (f > 0.55 || b > 0.6);
-    const drawClub = () => { line(hand[0], hand[1], tip[0], tip[1], 1, GCOL.shaft); line(tip[0], tip[1], tip[0] + Math.cos(ca) * 2, tip[1] + Math.sin(ca) * 2, 2, GCOL.head); };
-    if (clubBehind) drawClub();
-    // 後ろの足、体、前の足
-    line(hip[0], hip[1], kn[0][0], kn[0][1], 4, GCOL.pantsD); line(kn[0][0], kn[0][1], ft[0][0], ft[0][1] - 2, 4, GCOL.pantsD);
-    line(ft[0][0] - 1, ft[0][1], ft[0][0] + 3, ft[0][1], 2, GCOL.shoe);
-    line(hip[0], hip[1], sh[0], sh[1], 7, GCOL.shirt);
-    line(hip[0] - 1, hip[1] + 1, hip[0] + 3, hip[1] + 1, 3, GCOL.pants);
-    line(hip[0] + 1, hip[1], kn[1][0], kn[1][1], 4, GCOL.pants); line(kn[1][0], kn[1][1], ft[1][0], ft[1][1] - 2, 4, GCOL.pants);
-    line(ft[1][0] - 1, ft[1][1], ft[1][0] + 3, ft[1][1], 2, GCOL.shoe);
-    // 頭と帽子
-    disc(hd[0], hd[1], 4, GCOL.skin);
-    line(hd[0] - 4, hd[1] - 2, hd[0] - 2, hd[1] + 1, 2, GCOL.hair);
-    line(hd[0] - 4, hd[1] - 4, hd[0] + 3, hd[1] - 4, 2, GCOL.cap); line(hd[0] + 2, hd[1] - 3, hd[0] + 6, hd[1] - 3, 1, GCOL.cap);
-    // 腕（奥の腕は暗く）と手袋
-    line(sh[0] - 1, sh[1] + 1, hand[0] - 1, hand[1], 3, GCOL.shirtD);
-    line(sh[0], sh[1], hand[0], hand[1], 3, GCOL.shirt);
-    line((sh[0] + hand[0]) / 2, (sh[1] + hand[1]) / 2, hand[0], hand[1], 2, GCOL.skin);
-    if (!clubBehind) drawClub();
-    put(hand[0], hand[1], GCOL.glove); put(hand[0] + 1, hand[1], GCOL.glove); put(hand[0], hand[1] + 1, GCOL.glove);
-    // ふちどり
-    const a0 = new Uint8ClampedArray(d);
-    for (let y = 0; y < GS_H; y++) for (let x = 0; x < GS_W; x++) {
-      const k = (y * GS_W + x) * 4;
-      if (a0[k + 3]) continue;
-      const nb = (xx, yy) => xx >= 0 && yy >= 0 && xx < GS_W && yy < GS_H && a0[(yy * GS_W + xx) * 4 + 3] && !(a0[(yy * GS_W + xx) * 4] === GCOL.shaft[0] && a0[(yy * GS_W + xx) * 4 + 1] === GCOL.shaft[1]);
-      if (nb(x - 1, y) || nb(x + 1, y) || nb(x, y - 1) || nb(x, y + 1)) { d[k] = GCOL.out[0]; d[k + 1] = GCOL.out[1]; d[k + 2] = GCOL.out[2]; d[k + 3] = 255; }
-    }
-    gsCtx.putImageData(img, 0, 0);
-    return gsCanvas;
+  // 絵は golfer.js（立体のモデルを、見る向きに合わせてドット絵にする）
+  const Art = window.GolferArt;
+  const clubKind = (ci) => (CLUBS[ci].putter ? 'putter' : ci <= 1 ? 'wood' : 'iron');
+  function wear(i) { outfit = i; }
+  // しぐさ：ときどきまばたきして、ねらう先をちらっと見る
+  function golferLook(ci) {
+    const t = performance.now() / 1000, o = { ...golferPose(), club: clubKind(ci), t, blink: t % 3.4 < 0.13 };
+    if (state === 'aim' || state === 'intro') { const q = t % 6, u = clamp(Math.min(q - 3.6, 5.2 - q) / 0.25, 0, 1); o.look = -0.42 + 1.1 * u; o.up = u; }
+    return o;
   }
-  const GOLFER_SIDE = 0.85;   // ボールから横へ何ヤードに立つか
-  const GOLFER_H = 2.3;       // 絵の高さ（ヤード）
+  // カップインのあと：喜ぶ（パー以内）か、しょんぼり
+  function cheerPose() { return { cheer: true, mood: strokes <= H.par ? 'happy' : 'sad', t: performance.now() / 1000 }; }
   function golferFeet(g) {
-    return { x: g.x + Math.sin(g.a) * GOLFER_SIDE, y: g.y - Math.cos(g.a) * GOLFER_SIDE };
+    return { x: g.x + Math.sin(g.a) * Art.BALL_X, y: g.y - Math.cos(g.a) * Art.BALL_X };
+  }
+  const ANCHOR = [Art.BALL_X, 0, 0];
+  function golferShadow(x, y, s) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(x, y, 0.42 * s, 0.13 * s, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // 粗い絵（lo）に、ドットをそろえて置く
+  function blitLo(r, x, y) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(r.cv, Math.round(x / PIXW) - r.ox, Math.round(y / PIXW) - r.oy);
+    ctx.restore();
   }
   function drawGolfer3d() {
+    const small = Math.min(W, Hh) * 0.085;   // 遠くてもこのくらいの大きさには見せる
+    if (state === 'holed') {
+      // カップの横で、こちらを向く
+      const dx = cam3.t[0] - cam3.e[0], dy = cam3.t[1] - cam3.e[1], l = Math.hypot(dx, dy) || 1;
+      const q = P3(H.pin.x + dy / l * 0.95 + dx / l * 0.5, H.pin.y - dx / l * 0.95 + dy / l * 0.5, 0);
+      if (!q || q.d < 1.2) return;
+      const s = Math.max(q.s, small);
+      golferShadow(q.x, q.y, s);
+      blitLo(Art.render(cheerPose(), OUTFITS[outfit], [-1, -0.25, -0.12], s / PIXW, [0, 0, 0]), q.x, q.y);
+      return;
+    }
     const g = golferAt();
     if (!g) return;
-    const fp = golferFeet(g);
-    const q = P3(fp.x, fp.y, 0), qb = P3(g.x, g.y, 0);
-    if (!q || !qb || q.d < 1.2) return;
-    const sc = q.s * GOLFER_H / GS_H;          // 1 ドットが何ピクセルか
-    if (sc * GS_H < 4) return;
-    const spr = golferSprite(golferPose(), g.club);
-    const flip = qb.x < q.x;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    // 影
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath(); ctx.ellipse(q.x + (flip ? -1 : 1) * 2 * sc, q.y, 14 * sc, 3 * sc, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.translate(q.x, q.y);
-    if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(spr, -22.5 * sc, -GS_H * sc + 1 * sc, GS_W * sc, GS_H * sc);
+    const fp = golferFeet(g), qb = P3(g.x, g.y, 0);
+    if (!qb || qb.d < 1.2) return;
+    const s = Math.max(qb.s, small);
+    // カメラから見た向きを、ゴルファーの座標（右・上・ねらう向き）に直す
+    const vx = fp.x - cam3.e[0], vy = fp.y - cam3.e[1], vh = gh(fp.x, fp.y) + 1 - cam3.e[2];
+    const view = [-Math.sin(g.a) * vx + Math.cos(g.a) * vy, Math.max(vh, -Math.hypot(vx, vy) * 4), Math.cos(g.a) * vx + Math.sin(g.a) * vy];
+    const q = P3(fp.x, fp.y, 0) || qb;
+    golferShadow(qb.x + (q.x - qb.x) * s / qb.s, qb.y + (q.y - qb.y) * s / qb.s, s);
+    blitLo(Art.render(golferLook(g.club), OUTFITS[outfit], view, s / PIXW, ANCHOR), qb.x, qb.y);
+  }
+  // 上から見た図でも、ななめ上から見たキャラを置く（遠くから見ても分かるよう大きめに）
+  function drawGolfer2d() {
+    const holed = state === 'holed', g = holed ? { x: H.pin.x, y: H.pin.y, a: 0, club: PT } : golferAt();
+    if (!g) return;
+    const s = Math.max(cam.s * 1.1, 20), px = 2, c = 0.64;
+    const r = holed ? Art.render(cheerPose(), OUTFITS[outfit], [-1, -0.4, -0.12], s / px, [0, 0, 1.1])
+      : Art.render(golferLook(g.club), OUTFITS[outfit], [-Math.cos(g.a) * c, -0.77, -Math.sin(g.a) * c], s / px, ANCHOR);
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(r.cv, Math.round(SX(g.x)) - r.ox * px, Math.round(SY(g.y)) - r.oy * px, r.cv.width * px, r.cv.height * px);
     ctx.restore();
   }
-  // 上から見たゴルファー（肩・頭・クラブ）
-  function drawGolfer2d() {
-    const g = golferAt();
-    if (!g) return;
-    // 遠くから見ても分かるよう、少し大きめに描く
-    const s = Math.max(cam.s * 1.3, 7), pose = golferPose(), C = CLUBS[g.club];
-    ctx.save();
-    ctx.translate(SX(g.x), SY(g.y));
-    ctx.rotate(g.a);   // +x がねらう向き、+y がボールのほう
-    ctx.translate(0, -GOLFER_SIDE * s);
-    const R = (a) => a * Math.PI / 180;
-    let psi;
-    if (C.putter) psi = 90 + 25 * pose.b - 30 * pose.f;
-    else if (pose.f > 0) psi = 90 - 200 * pose.f;
-    else psi = 90 + 130 * pose.b;
-    const al = 0.5 * s, cl = (C.putter ? 0.45 : 0.75) * s;
-    const hx = Math.cos(R(psi)) * al, hy = Math.sin(R(psi)) * al;
-    const ex = hx + Math.cos(R(psi - (C.putter ? 0 : 20))) * cl, ey = hy + Math.sin(R(psi - (C.putter ? 0 : 20))) * cl;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0.12 * s, 0.12 * s, 0.55 * s, 0.32 * s, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#c8d0d8'; ctx.lineWidth = Math.max(1, 0.06 * s);
-    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
-    ctx.strokeStyle = css(GCOL.shirt); ctx.lineWidth = Math.max(1.5, 0.16 * s);
-    ctx.beginPath(); ctx.moveTo(-0.2 * s, 0); ctx.lineTo(hx, hy); ctx.moveTo(0.2 * s, 0); ctx.lineTo(hx, hy); ctx.stroke();
-    ctx.fillStyle = css(GCOL.shirt); ctx.strokeStyle = '#141820'; ctx.lineWidth = 1;
-    ctx.fillRect(-0.45 * s, -0.18 * s, 0.9 * s, 0.36 * s); ctx.strokeRect(-0.45 * s, -0.18 * s, 0.9 * s, 0.36 * s);
-    ctx.fillStyle = css(GCOL.cap); ctx.beginPath(); ctx.arc(0, 0.02 * s, 0.2 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillRect(-0.1 * s, 0.16 * s, 0.2 * s, 0.12 * s);
-    ctx.restore();
+  // 服えらびの見本
+  function outfitImg(i) {
+    const r = Art.render({ cheer: true, mood: 'happy', t: 0.2 }, OUTFITS[i], [-1, -0.12, -0.3], 19, [0, 0, 0]);
+    return `<img src="${r.cv.toDataURL()}" width="${r.cv.width}" height="${r.cv.height}" alt="">`;
   }
   const trailColor = (a) => `rgba(${superOn ? '255,150,40' : OUTFITS[outfit].trail},${a})`;
   function drawBall() {
@@ -2232,7 +2171,7 @@
   function drawPopups() {
     if (flash > 0) { ctx.fillStyle = `rgba(255,236,150,${flash * 0.35})`; ctx.fillRect(0, 0, W, Hh); }
     ctx.textAlign = 'center';
-    let y = Hh * 0.38;
+    let y = Hh * (state === 'holed' ? 0.2 : 0.38);
     for (const p of popups) {
       const a = clamp(Math.min(p.t / 0.15, (p.life - p.t) / 0.3), 0, 1);
       ctx.globalAlpha = a;
@@ -2510,7 +2449,7 @@
       <div class="opt"><span class="lbl">1 ホールだけ遊ぶ</span><div class="holes">${st.map((v, i) =>
         `<button data-hole="${i}" aria-label="${i + 1}番ホール"><b>${i + 1}</b><span>${[1, 2, 4].map((q) => `<i class="${v & q ? 'on' : ''}">★</i>`).join('')}</span></button>`).join('')}</div></div>
       <div class="opt"><span class="lbl">服（★ ${total} 個：集めるとふえる）</span><div class="row wear">${OUTFITS.map((o, i) =>
-        `<button data-wear="${i}" class="${i === outfit ? 'on' : ''}" ${o.need > total ? 'disabled' : ''} title="${o.name}"><i style="background:${css(o.shirt)};border-bottom-color:${css(o.pants)}"></i>${o.need > total ? '★' + o.need : o.name}</button>`).join('')}</div></div>
+        `<button data-wear="${i}" class="${i === outfit ? 'on' : ''}" ${o.need > total ? 'disabled' : ''} title="${o.name}">${outfitImg(i)}<span>${o.need > total ? '★' + o.need : o.name}</span></button>`).join('')}</div></div>
       <button class="sub" data-act="settings">せってい・遊び方</button>
       <p><a href="../index.html">← ゲーム一覧へ</a></p>`);
   }
