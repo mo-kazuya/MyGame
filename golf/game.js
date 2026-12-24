@@ -11,6 +11,11 @@
   const $clubName = $('clubName'), $clubDist = $('clubDist');
   const $shot = $('shot'), $sound = $('sound');
 
+  // 押せない見た目にする。disabled にすると iPhone ではタップの処理が届かず、
+  // 続けて押したときにダブルタップの拡大が起きるので、aria-disabled だけを使う（押されたかは各処理で確かめる）
+  const setOff = (el, off) => { if (off) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); };
+  const isOff = (el) => el.getAttribute('aria-disabled') === 'true';
+
   // ---- 設定 ----
   const PX = 3;           // コース画像の 1 ヤードあたりのピクセル数
   const G = 30;           // 重力（ヤード/秒²）
@@ -700,15 +705,15 @@
       const p = plan();
       $planName.textContent = p ? p.name : '';
       $planDist.textContent = p ? (p.putt ? `パター ${p.d.toFixed(1)}y` : `${c.name} ${yd(p.d)}`) : '';
-      $planBtn.disabled = state !== 'aim' || plans.length < 2;
+      setOff($planBtn, state !== 'aim' || plans.length < 2);
       $planBtn.classList.toggle('one', plans.length < 2);
       $planNo.textContent = plans.length > 1 ? `ねらいを変える ${planIdx < 0 ? '・' : planIdx + 1}/${plans.length}` : 'ねらい';
     }
     $clubName.textContent = c.name;
     $clubDist.textContent = c.putter ? `最大 ${putMax}y` : `${c.id} ${yd(carryOf(club))}`;
     const can = state === 'aim';
-    $('clubPrev').disabled = $('clubNext').disabled = $('aimL').disabled = $('aimR').disabled = !can;
-    $shot.disabled = !(state === 'aim' || state === 'swing' || (state === 'fly' && simple()));
+    for (const id of ['clubPrev', 'clubNext', 'aimL', 'aimR']) setOff($(id), !can);
+    setOff($shot, !(state === 'aim' || state === 'swing' || (state === 'fly' && simple())));
     $spin.classList.toggle('hidden', !!c.putter || !(state === 'aim' || state === 'swing'));
     $spin.classList.toggle('dim', state !== 'aim');
     $shot.classList.toggle('swing', state === 'swing');
@@ -2462,7 +2467,7 @@
     $spin.classList.toggle('set', !!(spin.c || spin.h));
     for (const b of $spin.querySelectorAll('button[data-c]')) {
       const dc = +b.dataset.c, dh = +b.dataset.h, v = dc ? spin.c * dc : spin.h * dh;
-      b.classList.toggle('on', v > 0); b.disabled = v >= 1;
+      b.classList.toggle('on', v > 0); setOff(b, v >= 1);
     }
   }
   $spin.addEventListener('pointerdown', (e) => {
@@ -2472,6 +2477,27 @@
     if (b.dataset.c) setSpin(spin.c + b.dataset.c * 0.5, spin.h + b.dataset.h * 0.5); else setSpin(0, 0);
   });
   drawSpin();
+
+  // ---- iPhone の拡大を止める ----
+  // Safari は user-scalable=no を無視するので、タップの終わりで既定の動き（ダブルタップの拡大）を止め、
+  // かわりにボタンの click をここで起こす。リンクと、パネルのスクロールはそのまま
+  let tapAt = null;
+  document.addEventListener('touchstart', (e) => {
+    tapAt = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el || !e.cancelable || el.closest('a')) return;
+    const t = e.changedTouches[0], moved = !tapAt || Math.hypot(t.clientX - tapAt.x, t.clientY - tapAt.y) > 10;
+    if (moved && overlay.contains(el)) return;
+    e.preventDefault();
+    const b = el.closest('button'), r = b && b.getBoundingClientRect();
+    if (tapAt && b && t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top && t.clientY <= r.bottom) b.click();
+  }, { passive: false });
+  // 2 本指の拡大
+  for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('dblclick', (e) => e.preventDefault());
 
   // ---- 入力 ----
   function rotateAim(deg) {
@@ -2492,7 +2518,7 @@
   function bindHold(el, dir) {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault(); audio();
-      if (el.disabled) return;
+      if (isOff(el)) return;
       rotateAim(dir * (club === PT ? 0.5 : 1));
       hold = { dir, t: 0 }; el.classList.add('hit');
     });
@@ -2623,7 +2649,7 @@
       <div class="opt"><span class="lbl">1 ホールだけ遊ぶ</span><div class="holes">${st.map((v, i) =>
         `<button data-hole="${i}" aria-label="${i + 1}番ホール"><b>${i + 1}</b><span>${[1, 2, 4].map((q) => `<i class="${v & q ? 'on' : ''}">★</i>`).join('')}</span></button>`).join('')}</div></div>
       <div class="opt"><span class="lbl">服（★ ${total} 個：集めるとふえる）</span><div class="row wear">${OUTFITS.map((o, i) =>
-        `<button data-wear="${i}" class="${i === outfit ? 'on' : ''}" ${o.need > total ? 'disabled' : ''} title="${o.name}">${outfitImg(i)}<span>${o.need > total ? '★' + o.need : o.name}</span></button>`).join('')}</div></div>
+        `<button data-wear="${i}" class="${i === outfit ? 'on' : ''}" ${o.need > total ? 'aria-disabled="true"' : ''} title="${o.name}">${outfitImg(i)}<span>${o.need > total ? '★' + o.need : o.name}</span></button>`).join('')}</div></div>
       <button class="sub" data-act="settings">せってい・遊び方</button>
       <p><a href="../index.html">← ゲーム一覧へ</a></p>`);
   }
@@ -2672,6 +2698,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     audio();
+    if (isOff(b)) return;
     if (b.dataset.opt) {
       opts[b.dataset.opt] = b.dataset.val;
       store.set(b.dataset.opt, b.dataset.val);

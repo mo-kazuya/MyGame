@@ -49,7 +49,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   min-width: 48px; height: 50px;
   touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-#ctrl button:disabled { opacity: 0.35; cursor: default; }
+#ctrl button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 #ctrl button.hit { background: #3e7a48; border-color: #d0ffc0; }
 .grp { display: flex; gap: 6px; align-items: stretch; }
 #clubBox {
@@ -63,7 +63,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   background: #c0502a !important; border-color: #ffd0a0 !important;
 }
 #shot.swing { background: #e0a020 !important; border-color: #fff0a0 !important; color: #2a1a00; }
-#shot:disabled { opacity: 0.4; }
+#shot[aria-disabled="true"] { opacity: 0.4; }
 
 /* 幅の狭いスマホではショットボタンを下の段いっぱいに */
 @media (max-width: 440px) {
@@ -169,8 +169,8 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
 #spin small { font-size: 11px; color: #d0e4c8; }
 #spin .u { grid-area: u; } #spin .l { grid-area: l; } #spin .m { grid-area: m; border-color: transparent; background: none; } #spin .r { grid-area: r; } #spin .d { grid-area: d; }
 #spin button.on { background: #a07800; border-color: #ffe066; }
-#spin button:disabled { color: #ffe9a0; cursor: default; }
-#spin button:active:not(:disabled) { transform: translate(1px, 1px); }
+#spin button[aria-disabled="true"] { color: #ffe9a0; cursor: default; }
+#spin button:active:not([aria-disabled="true"]) { transform: translate(1px, 1px); }
 #spinBall { width: 44px; height: 44px; display: block; }
 @media (orientation: landscape) and (max-height: 520px) {
   #spin { grid-template-rows: 18px repeat(3, 40px); grid-template-columns: repeat(3, 40px); bottom: 74px; }
@@ -192,7 +192,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
 #ctrl button, .panel .opt button, .panel button.go, .panel button.sub {
   box-shadow: 3px 3px 0 #06140a;
 }
-#ctrl button:active:not(:disabled), #ctrl button.hit, .panel button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #06140a; }
+#ctrl button:active:not([aria-disabled="true"]), #ctrl button.hit, .panel button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #06140a; }
 .panel { border-radius: 0; }
 
 /* かんたん操作：ねらいとショットの 2 つだけ */
@@ -205,7 +205,7 @@ body.simple #planBtn {
 }
 body.simple #planBtn span { font-size: 12px; color: #c8e0c0; white-space: nowrap; }
 body.simple #planBtn b { font-weight: normal; font-size: 18px; color: #ffe066; white-space: nowrap; }
-body.simple #planBtn.one:disabled { opacity: 0.8; border-color: transparent; background: none; box-shadow: none; }
+body.simple #planBtn.one[aria-disabled="true"] { opacity: 0.8; border-color: transparent; background: none; box-shadow: none; }
 body.simple #shot { flex: 1 1 58%; max-width: 320px; height: 72px !important; font-size: 24px !important; }
 @media (orientation: landscape) and (max-height: 520px) {
   body.simple #planBtn, body.simple #shot { flex: none; width: 100%; }
@@ -228,8 +228,8 @@ body.simple #shot { flex: 1 1 58%; max-width: 320px; height: 72px !important; fo
 .panel .opt .wear { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
 .panel .opt .wear button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; font-size: 11px; padding: 4px 0; white-space: nowrap; }
 .wear img { image-rendering: pixelated; max-width: 100%; }
-.wear button:disabled img { filter: brightness(0.35); }
-.panel .opt .wear button:disabled { opacity: 0.75; cursor: default; }
+.wear button[aria-disabled="true"] img { filter: brightness(0.35); }
+.panel .opt .wear button[aria-disabled="true"] { opacity: 0.75; cursor: default; }
 /* ホールの結果のスター */
 .stars3 { display: flex; justify-content: center; gap: 16px; margin: 8px 0; }
 .stars3 b { display: block; font-weight: normal; font-size: 36px; line-height: 1.1; color: #4a7a4a; }
@@ -244,4 +244,4 @@ body.simple #shot { flex: 1 1 58%; max-width: 320px; height: 72px !important; fo
 /* いまのクラブの色 */
 #clubBox { box-shadow: inset 0 -5px 0 var(--club, #fff); }
 body.simple #planBtn:not(.one) { box-shadow: inset 0 -5px 0 var(--club, #fff), 3px 3px 0 #06140a; }
-body.simple #planBtn.one:disabled { box-shadow: inset 0 -5px 0 var(--club, #fff); }
+body.simple #planBtn.one[aria-disabled="true"] { box-shadow: inset 0 -5px 0 var(--club, #fff); }
