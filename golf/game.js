@@ -237,6 +237,8 @@
     perfect(n) { const b = 1 + Math.min(n, 4) * 0.12; [1047, 1319, 1568].forEach((f, i) => tone(f * b, 0.12, 'triangle', 0.09, 0, i * 0.05)); },
     good() { tone(988, 0.08, 'triangle', 0.07); },
     miss() { tone(260, 0.14, 'triangle', 0.08, -90); },
+    charge() { for (let i = 0; i < 7; i++) tone(320 + i * 95, 0.05, 'sawtooth', 0.025, 60, i * 0.058); noise(0.42, 0.07, 2600, 0, 2); },
+    dash(d) { noise(0.2, 0.16, d > 0 ? 1400 : 2200, 0, 0.8); tone(d > 0 ? 900 : 420, 0.18, 'triangle', 0.08, d > 0 ? -500 : 600); },
     star() { [1319, 1568, 2093, 2637].forEach((f, i) => tone(f, 0.12, 'square', 0.05, 0, i * 0.06)); },
     just() { tone(1320, 0.08, 'triangle', 0.07, 0, 0.02); tone(1760, 0.1, 'triangle', 0.06, 0, 0.08); },
     land(v) { noise(0.08, Math.min(0.25, 0.05 + v * 0.004), 300); },
@@ -757,7 +759,7 @@
     for (let i = 0; i < 6000; i++) {
       stepBall(b, STEP);
       if (track) track(b, i);
-      if (b.end || (b.z <= 0 && b.vz <= 0 && Math.hypot(b.vx, b.vy) < 0.06)) break;
+      if (b.end || (!(b.hold > 0) && b.z <= 0 && b.vz <= 0 && Math.hypot(b.vx, b.vy) < 0.06)) break;
     }
     b.lie = b.end === 'water' ? WATER : b.end === 'ob' ? OB : terrainAt(H, b.x, b.y);
     return b;
@@ -830,7 +832,7 @@
       for (const [c, h] of [[0, 0.5], [0, 1], [-0.5, 0], [0.5, 0], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, -1]]) {
         spin = { c, h };
         const q = toPin(fullMul());
-        if (q) { q.name = `ピン（${spinText()}）`; pin = q; break; }
+        if (q) { q.name = 'ピン・' + (c ? (c < 0 ? '左' : '右') + '曲げ' : '') + (h ? (h > 0 ? '高く' : '低く') : ''); pin = q; break; }
       }
     }
     let main = pin && safe(pin) ? pin : null;
@@ -1085,6 +1087,7 @@
       cx: lx * k, cy: ly * k,
       // 低い球はよく転がり、高い球はすぐ止まる（打ち出しの角度による速さのちがいはならす）
       km: SET.keep * (spin.h > 0 ? 1 - 0.45 * spin.h : 1 - 0.4 * spin.h) * vhN / vh,
+      sh: Math.abs(spin.h) >= 1 ? Math.sign(spin.h) : 0,   // 強いスピン（1：バック、-1：トップ）
       wm: 1 + 0.25 * spin.h,   // 高い球は風に流されやすい
     };
   }
@@ -1139,6 +1142,7 @@
     lastShot = { club, from: shotFrom, lie, just, putt: !!c.putter, acc };
     startImpact(timed ? (just ? 1 : Math.abs(acc) > 0.08 ? 0.35 : 0.65) : swing && swing.res ? ({ perfect: 1, good: 0.65 }[swing.res.v] || 0.35) : 0.65);
     ball.club = club; physT = 0;
+    ball.sh = 0; ball.kick = null; ball.hold = 0; ball.spun = 0;
     ball.landAt = null; ball.tree = false; ball.hitTree = null; ball.first = true; ball.putt = !!c.putter; ball.lipped = false; ball.waterAt = null;
     if (c.putter) {
       const D = power * putMax;
@@ -1163,6 +1167,12 @@
   // ---- ボールの動き ----
   function stepBall(b, dt) {
     const real = !b.ghost;
+    // 強いスピン：その場で回ってためてから、いっきに走り出す
+    if (b.hold > 0) {
+      b.hold -= dt;
+      if (b.hold <= 0) { b.vx = b.kick.x; b.vy = b.kick.y; b.kick = null; b.spun = b.sh; if (real) spinRelease(); }
+      return;
+    }
     if (b.z > 0 || b.vz > 0) {
       b.vx += (wind.x * b.wm + b.cx) * dt; b.vy += (wind.y * b.wm + b.cy) * dt;
       b.vz -= G * dt;
@@ -1214,6 +1224,15 @@
     b.vx *= ns / sp; b.vy *= ns / sp;
     b.x += b.vx * dt; b.y += b.vy * dt;
   }
+  // 強いスピン：ためる時間（秒）、はねる速さ（横・上）、走り出す速さ（ヤード/秒）
+  const SPIN = { hold: 0.5, hop: 4, up: 4, back: 7, loft: 2.5, top: 9 };
+  function spinCharge() { sfx.charge(); }
+  function spinRelease() {
+    sfx.dash(ball.sh);
+    popup(ball.sh > 0 ? 'バックスピン!' : 'トップスピン!', ball.sh > 0 ? '#8fdcff' : '#ffb060', 1.1);
+    burst(ball.x, ball.y, rgba(SPIN_COL[ball.sh]), 12, 6);
+  }
+  const SPIN_COL = { 1: [110, 210, 255], '-1': [255, 150, 60] };
   function land(b) {
     const real = !b.ghost;
     if (!b.landAt) b.landAt = { x: b.x, y: b.y };
@@ -1228,8 +1247,24 @@
       b.first = false;
       return;
     }
+    const grip = t === GREEN || t === FAIRWAY || t === TEE;   // ラフではスピンがかからない
+    if (b.kick) {
+      // 小さくはねて、2 回目についたところでためる
+      if (grip) { b.vx = b.vy = b.vz = 0; b.hold = SPIN.hold; if (real) spinCharge(); return; }
+      b.kick = null;
+    }
     const keep = b.first ? CLUBS[b.club].keep * b.km * (t === GREEN ? 0.5 : t === ROUGH ? 0.45 : 1) : 0.7;
     b.vx *= keep; b.vy *= keep;
+    if (b.first && b.sh && grip) {
+      const v = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / v, uy = b.vy / v;
+      // バックは、ロフトの大きいクラブほど強く戻る。トップは、転がるはずだった勢いをためて出す
+      const k = b.sh > 0 ? -(SPIN.back + SPIN.loft * clamp((CLUBS[b.club].loft - 20) / 33, 0, 1)) * Math.min(1, impact / 22) * (1.4 - 0.4 * SET.keep) : Math.max(SPIN.top, v);
+      b.kick = { x: ux * k, y: uy * k };
+      b.vx = ux * Math.min(v, SPIN.hop); b.vy = uy * Math.min(v, SPIN.hop); b.vz = SPIN.up; b.z = 0.001;
+      b.first = false;
+      if (real) { burst(b.x, b.y, t === GREEN ? '#c0f0a0' : '#80c060', 8, 4); sfx.land(impact); }
+      return;
+    }
     // 坂に落ちると、下りのほうへはねる
     const gl = gradAt(H, b.x, b.y);
     b.vx -= gl.x * impact * 0.8; b.vy -= gl.y * impact * 0.8;
@@ -1542,7 +1577,7 @@
     const bh = gh(ball.x, ball.y) + ball.z;
     // カップイン：喜ぶゴルファーの全身とカップが入るところまで引く
     if (state === 'holed') return { e: [ball.x - dx * 7.5, ball.y - dy * 7.5, Math.max(gh(ball.x - dx * 7.5, ball.y - dy * 7.5) + 1.5, bh + 2.4)], t: [ball.x, ball.y, bh + 1], k: 7 };
-    const back = lastShot && lastShot.putt ? 4 : 16, up = lastShot && lastShot.putt ? 1.8 : 6;
+    const back = lastShot && lastShot.putt ? 4 : ball.landAt && ball.sh ? 9 : 16, up = lastShot && lastShot.putt ? 1.8 : ball.landAt && ball.sh ? 3.6 : 6;
     const ex = ball.x - dx * back, ey = ball.y - dy * back;
     return { e: [ex, ey, Math.max(gh(ex, ey) + up, bh + up * 0.5)], t: [ball.x, ball.y, bh], k: lastShot && lastShot.putt ? 4 : 2.5 };
   }
@@ -1782,6 +1817,19 @@
     }
     ctx.restore();
   }
+  // ためている間：球のまわりをうずが回り、だんだん縮んで光る。走り出す向きの逆へ芝が飛ぶ
+  function drawSpinCharge(X, Y, S) {
+    if (!(ball.hold > 0) || !ball.kick) return;
+    const u = 1 - ball.hold / SPIN.hold, c = SPIN_COL[ball.sh], a0 = -ball.sh * u * u * 34;
+    ctx.save(); ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {
+      const r = S * (1.25 - 0.65 * u) * (1 - k * 0.2), a = a0 + k * Math.PI * 2 / 3;
+      ctx.strokeStyle = k === 1 ? 'rgba(255,255,255,0.95)' : rgba(c, 0.95); ctx.lineWidth = Math.max(PIXW, S * 0.13);
+      ctx.beginPath(); ctx.ellipse(X, Y, r, r * 0.8, 0, a, a + 1.5); ctx.stroke();
+    }
+    ctx.globalAlpha = 0.25 + 0.5 * u; ctx.fillStyle = rgba(c); ovalPath(X, Y, S * 0.5 * u, S * 0.5 * u); ctx.fill();
+    ctx.restore();
+  }
   function drawImpactWord(X, Y, S) {
     const F = CLUB_FX[impact.club], t = impact.t, pop = t < 0.1 ? 0.5 + t * 8 : Math.max(1, 1.3 - (t - 0.1) * 3);
     const fs = clamp(S * 0.42, 15, 34);
@@ -1959,6 +2007,7 @@
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath(); ctx.ellipse(x + 1 + ball.z * 0.3, y + 1, Math.max(2.2, 0.22 * cam.s), Math.max(1.6, 0.16 * cam.s), 0, 0, Math.PI * 2); ctx.fill();
     const hy = y - ball.z * Math.min(cam.s, 4) * 0.6;
+    { const pw = PIXW; PIXW = 1.5; drawSpinCharge(x, hy, 24); PIXW = pw; }
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(x, hy, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
@@ -2144,6 +2193,7 @@
     if (!b) return;
     const r = Math.max(2.5, PIXW * 1.3, b.s * 0.09);
     if (sh) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(sh.x, sh.y, Math.max(2, sh.s * 0.06), Math.max(1, sh.s * 0.03), 0, 0, Math.PI * 2); ctx.fill(); }
+    drawSpinCharge(b.x, b.y, Math.max(36, b.s * 0.8));
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = Math.max(1, PIXW); ctx.stroke();
@@ -2426,11 +2476,15 @@
       const near = ball.putt && dist(ball.x, ball.y, H.pin.x, H.pin.y) < 1.2 && dist(shotFrom.x, shotFrom.y, H.pin.x, H.pin.y) > 2.5;
       if (hitStop > 0) { hitStop -= dt; dt = 0; }   // 当たった瞬間、ほんの少し止める
       flySparks(dt);
+      if (ball.hold > 0 && ball.kick && !ff && rnd() < dt * 45) {
+        const v = Math.hypot(ball.kick.x, ball.kick.y) || 1, w = 5 + rnd() * 4;
+        particles.push({ x: ball.x, y: ball.y, z: 0.1, vx: -ball.kick.x / v * w + (rnd() - 0.5) * 3, vy: -ball.kick.y / v * w + (rnd() - 0.5) * 3, vz: 3 + rnd() * 3, t: 0, life: 0.45, color: rnd() < 0.5 ? '#a8e070' : rgba(SPIN_COL[ball.sh]) });
+      }
       physT += dt * 1.15 * (near ? 0.45 : ff ? 3.5 : 1);
       while (physT >= STEP && state === 'fly') { physT -= STEP; stepBall(ball, STEP); checkStar(); }
       if (state === 'fly') {
-        if (ball.z > 0 || ball.vz > 0) { if (trail.length === 0 || dist(trail[trail.length - 1].x, trail[trail.length - 1].y, ball.x, ball.y) > 1.5) trail.push({ x: ball.x, y: ball.y, z: ball.z }); }
-        if (ball.z <= 0 && ball.vz <= 0 && Math.hypot(ball.vx, ball.vy) < 0.06) {
+        if (ball.z > 0 || ball.vz > 0 || ball.spun) { if (trail.length === 0 || dist(trail[trail.length - 1].x, trail[trail.length - 1].y, ball.x, ball.y) > (ball.spun ? 0.4 : 1.5)) trail.push({ x: ball.x, y: ball.y, z: ball.z }); }
+        if (!(ball.hold > 0) && ball.z <= 0 && ball.vz <= 0 && Math.hypot(ball.vx, ball.vy) < 0.06) {
           stopT += dt;
           if (stopT > (ff ? 0.1 : 0.3)) ballStopped();
         } else stopT = 0;
@@ -2451,7 +2505,7 @@
   const $spin = $('spin'), $spinBall = $('spinBall'), $spinLbl = $('spinLbl');
   function spinText() {
     const c = spin.c ? (Math.abs(spin.c) > 0.5 ? '大きく' : '') + (spin.c < 0 ? '左曲げ' : '右曲げ') : '';
-    const h = spin.h ? (Math.abs(spin.h) > 0.5 ? 'とても' : '') + (spin.h > 0 ? '高い' : '低い') : '';
+    const h = spin.h >= 1 ? 'バックスピン' : spin.h <= -1 ? 'トップスピン' : spin.h > 0 ? '高い' : spin.h < 0 ? '低い' : '';
     return [c, h].filter(Boolean).join('・') || 'ふつう';
   }
   function drawSpin() {
@@ -2665,12 +2719,12 @@
         '遠くへ打つとき・ラフ・バンカー・「せめる」は金色がせまい。早く止めると手前の左、遅いと奥の右へ',
         '<b>パーフェクト 3 連続</b>で、次のショットがよく飛ぶスーパーショットに',
         `コースを${isTouch ? 'タップ' : 'クリック'}すると好きな所をねらえる。左右にドラッグで向き、上下にドラッグで上から見る`,
-        '右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。ねらいはキャディが合わせる。木がじゃまなときは、よける球もすすめてくれる',
+        '右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。▲を 2 回で<b>バックスピン</b>、▼を 2 回で<b>トップスピン</b>。ねらいはキャディが合わせる。木がじゃまなときは、よける球もすすめてくれる',
         '飛んでいる間に押すと早送り。池・OB は 1 打罰',
         ...(isTouch ? [] : ['キー：スペース ショット・C ねらい・←→ 向き・↑↓ 距離・Q/E 曲げる・R/F 高さ・V 3D／上から・Esc メニュー'])] : [
         `コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ`,
         '<b>ショット</b>で針が動き、もう一度で<b>パワー</b>。右はしから戻ってくる針を<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右）',
-        '右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）',
+        '右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。▲を 2 回で<b>バックスピン</b>、▼を 2 回で<b>トップスピン</b>',
         '左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は下り',
         ...(isTouch ? [] : ['キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 高さ・スペース ショット・V 3D／上から・W/S 視点・Esc メニュー'])]
       ).map((t) => `<li>${t}</li>`).join('')}</ul>
