@@ -113,16 +113,19 @@ window.GolferArt = (function () {
     limb(add(hand, mul(cd, -0.16)), tip, 0.024, 0.02, SHAFT);
     // ヘッド：ドライバーは丸く大きく、アイアンはうすく、パターは横長
     const n = cross(e2, e1), toe = norm(add(mul(cd, e1[0]), mul(n, n[0]))), CF = [toe, norm(cross(e2, toe)), e2];
-    if (o.club === 'wood') ell(add(tip, mul(toe, 0.05)), [0.15, 0.085, 0.13], WOOD, CF);
-    else if (putt) ell(add(tip, V(0.03, 0, 0)), [0.13, 0.05, 0.05], IRON);
-    else ell(add(tip, mul(toe, 0.06)), [0.12, 0.075, 0.045], IRON, CF);
+    parts.tip = add(tip, mul(toe, 0.05));
+    const tint = (c, t) => (o.tint ? mix(c, o.tint, t) : c);
+    if (o.club === 'wood') ell(add(tip, mul(toe, 0.05)), [0.15, 0.085, 0.13], tint(WOOD, 0.85), CF);
+    else if (putt) ell(add(tip, V(0.03, 0, 0)), [0.13, 0.05, 0.05], tint(IRON, 0.5));
+    else ell(add(tip, mul(toe, 0.06)), [0.12, 0.075, 0.045], tint(IRON, 0.7), CF);
     return parts;
   }
 
   // 部品を、奥行きを比べながらドットにする。view：見る向き（モデルの座標）、s：1 ヤードが何ドットか
   // 返り値の ox, oy は、anchor（モデルの点）が絵のどこに来るか
   const cv = document.createElement('canvas');
-  function render(o, colors, view, s, anchor) {
+  // arc：ポーズ {b, f} の列をわたすと、それぞれのクラブの先の場所（anchor から何ドットか）を返す
+  function render(o, colors, view, s, anchor, arc) {
     const parts = build(o, colors);
     const d = norm(view), r = norm(cross([0, 1, 0], d)), u = cross(d, r);
     const P = (p) => [dot(p, r) * s, -dot(p, u) * s, dot(p, d)];
@@ -168,7 +171,8 @@ window.GolferArt = (function () {
     }
     cv.width = W; cv.height = H;
     cv.getContext('2d').putImageData(new ImageData(C, W, H), 0, 0);
-    return { cv, ox: Math.round(a[0]) - X0, oy: Math.round(a[1]) - Y0 };
+    const pts = arc && arc.map((q) => { const p = P(build({ ...o, ...q }, colors).tip); return [p[0] - a[0], p[1] - a[1]]; });
+    return { cv, ox: Math.round(a[0]) - X0, oy: Math.round(a[1]) - Y0, arc: pts };
   }
   return { render, BALL_X, HEIGHT };
 })();

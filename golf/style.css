@@ -240,3 +240,8 @@ body.simple #shot { flex: 1 1 58%; max-width: 320px; height: 72px !important; fo
 .stars3 div:nth-child(3) b { animation-delay: 0.4s; }
 @keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.4); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .stars3 .on b { animation: none; } }
+
+/* いまのクラブの色 */
+#clubBox { box-shadow: inset 0 -5px 0 var(--club, #fff); }
+body.simple #planBtn:not(.one) { box-shadow: inset 0 -5px 0 var(--club, #fff), 3px 3px 0 #06140a; }
+body.simple #planBtn.one:disabled { box-shadow: inset 0 -5px 0 var(--club, #fff); }

@@ -253,6 +253,11 @@ body.simple #shot { flex: 1 1 58%; max-width: 320px; height: 72px !important; fo
 @keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.4); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .stars3 .on b { animation: none; } }
 
+/* いまのクラブの色 */
+#clubBox { box-shadow: inset 0 -5px 0 var(--club, #fff); }
+body.simple #planBtn:not(.one) { box-shadow: inset 0 -5px 0 var(--club, #fff), 3px 3px 0 #06140a; }
+body.simple #planBtn.one:disabled { box-shadow: inset 0 -5px 0 var(--club, #fff); }
+
 </style>
 </head>
 <body>
@@ -723,16 +728,19 @@ window.GolferArt = (function () {
     limb(add(hand, mul(cd, -0.16)), tip, 0.024, 0.02, SHAFT);
     // ヘッド：ドライバーは丸く大きく、アイアンはうすく、パターは横長
     const n = cross(e2, e1), toe = norm(add(mul(cd, e1[0]), mul(n, n[0]))), CF = [toe, norm(cross(e2, toe)), e2];
-    if (o.club === 'wood') ell(add(tip, mul(toe, 0.05)), [0.15, 0.085, 0.13], WOOD, CF);
-    else if (putt) ell(add(tip, V(0.03, 0, 0)), [0.13, 0.05, 0.05], IRON);
-    else ell(add(tip, mul(toe, 0.06)), [0.12, 0.075, 0.045], IRON, CF);
+    parts.tip = add(tip, mul(toe, 0.05));
+    const tint = (c, t) => (o.tint ? mix(c, o.tint, t) : c);
+    if (o.club === 'wood') ell(add(tip, mul(toe, 0.05)), [0.15, 0.085, 0.13], tint(WOOD, 0.85), CF);
+    else if (putt) ell(add(tip, V(0.03, 0, 0)), [0.13, 0.05, 0.05], tint(IRON, 0.5));
+    else ell(add(tip, mul(toe, 0.06)), [0.12, 0.075, 0.045], tint(IRON, 0.7), CF);
     return parts;
   }
 
   // 部品を、奥行きを比べながらドットにする。view：見る向き（モデルの座標）、s：1 ヤードが何ドットか
   // 返り値の ox, oy は、anchor（モデルの点）が絵のどこに来るか
   const cv = document.createElement('canvas');
-  function render(o, colors, view, s, anchor) {
+  // arc：ポーズ {b, f} の列をわたすと、それぞれのクラブの先の場所（anchor から何ドットか）を返す
+  function render(o, colors, view, s, anchor, arc) {
     const parts = build(o, colors);
     const d = norm(view), r = norm(cross([0, 1, 0], d)), u = cross(d, r);
     const P = (p) => [dot(p, r) * s, -dot(p, u) * s, dot(p, d)];
@@ -778,7 +786,8 @@ window.GolferArt = (function () {
     }
     cv.width = W; cv.height = H;
     cv.getContext('2d').putImageData(new ImageData(C, W, H), 0, 0);
-    return { cv, ox: Math.round(a[0]) - X0, oy: Math.round(a[1]) - Y0 };
+    const pts = arc && arc.map((q) => { const p = P(build({ ...o, ...q }, colors).tip); return [p[0] - a[0], p[1] - a[1]]; });
+    return { cv, ox: Math.round(a[0]) - X0, oy: Math.round(a[1]) - Y0, arc: pts };
   }
   return { render, BALL_X, HEIGHT };
 })();
@@ -1013,7 +1022,8 @@ window.GolferArt = (function () {
   }
   const sfx = {
     tick() { tone(880, 0.03, 'square', 0.03); },
-    hit(p) { noise(0.12, 0.25, 2500, 0, 1.5); tone(1400 + p * 400, 0.05, 'triangle', 0.08); },
+    // 長いクラブは低くて重い音、短いクラブは高くて軽い音
+    hit(p, ci = 3) { noise(0.12 + (ci < 2 ? 0.1 : 0), 0.25, 1500 + ci * 420, 0, 1.5); tone(1000 + ci * 170 + p * 300, 0.05, 'triangle', 0.08); if (ci < 2) tone(170, 0.16, 'triangle', 0.12, -100); if (ci === 2 || ci === 4) tone(2300 + ci * 200, 0.16, 'triangle', 0.05, 0, 0.02); },
     putt() { tone(700, 0.05, 'triangle', 0.08); },
     perfect(n) { const b = 1 + Math.min(n, 4) * 0.12; [1047, 1319, 1568].forEach((f, i) => tone(f * b, 0.12, 'triangle', 0.09, 0, i * 0.05)); },
     good() { tone(988, 0.08, 'triangle', 0.07); },
@@ -1396,7 +1406,7 @@ window.GolferArt = (function () {
     wind = { v, a, x: Math.cos(a) * v * WIND_K, y: Math.sin(a) * v * WIND_K };
     ball = { x: H.tee.x, y: H.tee.y, z: 0, vx: 0, vy: 0, vz: 0 };
     lie = TEE;
-    trail = []; particles = []; popups = [];
+    trail = []; particles = []; popups = []; impact = null; hitStop = shake = 0;
     state = 'intro'; introT = 0;
     spin = { c: 0, h: 0 };
     H.star = starSpots(H).find((q) => starPlan(q)) || null;   // ティーから安全にとどくところに置く
@@ -1481,6 +1491,7 @@ window.GolferArt = (function () {
   function updateClub() {
     const c = CLUBS[club];
     document.body.classList.toggle('simple', simple());
+    document.body.style.setProperty('--club', rgba(CLUB_FX[club].col));
     if (simple()) {
       const p = plan();
       $planName.textContent = p ? p.name : '';
@@ -1917,6 +1928,7 @@ window.GolferArt = (function () {
     }
     if (!raw) acc *= LIE[lie].err * (lie === BUNKER && c.id === 'SW' ? 0.75 : 1) * (c.putter ? 1 : SET.miss);
     lastShot = { club, from: shotFrom, lie, just, putt: !!c.putter, acc };
+    startImpact(timed ? (just ? 1 : Math.abs(acc) > 0.08 ? 0.35 : 0.65) : swing && swing.res ? ({ perfect: 1, good: 0.65 }[swing.res.v] || 0.35) : 0.65);
     ball.club = club; physT = 0;
     ball.landAt = null; ball.tree = false; ball.hitTree = null; ball.first = true; ball.putt = !!c.putter; ball.lipped = false; ball.waterAt = null;
     if (c.putter) {
@@ -1928,7 +1940,7 @@ window.GolferArt = (function () {
     } else {
       const L = launch(power, acc);
       Object.assign(ball, L); ball.z = 0.01;
-      sfx.hit(power);
+      sfx.hit(power, club);
       if (lie === BUNKER) { sfx.sand(); burst(ball.x, ball.y, '#f0e0b0', 14, 8); }
     }
     if (just) { sfx.just(); popup('ナイスインパクト!', '#ffe066'); }
@@ -2353,6 +2365,7 @@ window.GolferArt = (function () {
     drawPin();
     if (state === 'aim' || state === 'swing') drawAim();
     drawGolfer2d();
+    drawImpact2d();
     drawBall();
     drawParticles();
     drawHud();
@@ -2446,7 +2459,7 @@ window.GolferArt = (function () {
       ctx.beginPath(); pr.pts.forEach((q, i) => { const X = SX(q.x), Y = SY(q.y) - q.z * hk; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke();
     }
     ctx.setLineDash([6, 6]); ctx.lineDashOffset = -performance.now() / 40;
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(CLUB_FX[club].col, 0.95); ctx.lineWidth = 2.5;
     ctx.beginPath();
     if (club === PT && !simple()) { ctx.moveTo(bx, by); ctx.lineTo(tx, ty); }
     else pr.pts.forEach((q, i) => { i ? ctx.lineTo(SX(q.x), SY(q.y)) : ctx.moveTo(SX(q.x), SY(q.y)); });
@@ -2471,6 +2484,166 @@ window.GolferArt = (function () {
       ctx.beginPath(); ctx.arc(tx, ty, Math.max(3, cam.s * 0.2), 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+  }
+
+  // ---- クラブごとの見た目（CLUBS と同じ順。長いクラブから虹の順） ----
+  //   col：軌道・残像・ヘッドの色  sub：絵の 2 色目  art：インパクトの絵  word：効果音の文字  size：大きさ
+  const CLUB_FX = [
+    { col: [255, 84, 56], sub: [255, 206, 70], art: 'fire', word: 'ドッカーン!', size: 1.3 },
+    { col: [255, 160, 40], sub: [255, 240, 170], art: 'wind', word: 'ビューン!', size: 1.15 },
+    { col: [255, 226, 60], sub: [255, 255, 255], art: 'bolt', word: 'カキーン!', size: 1.1 },
+    { col: [130, 255, 190], sub: [70, 190, 90], art: 'leaf', word: 'スパッ!', size: 1 },
+    { col: [90, 205, 255], sub: [235, 250, 255], art: 'ice', word: 'シャキーン!', size: 1 },
+    { col: [255, 140, 200], sub: [255, 235, 150], art: 'flower', word: 'フワッ!', size: 0.95 },
+    { col: [196, 150, 255], sub: [255, 236, 130], art: 'star', word: 'キラッ!', size: 0.9 },
+    { col: [255, 255, 255], sub: [170, 225, 255], art: 'ripple', word: 'コツン', size: 0.55 },
+  ];
+  const rgba = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let impact = null, hitStop = 0, shake = 0;
+  // 打った瞬間。q は出来（1：パーフェクト、0.65：ふつう、0.35：ミス）。良いほど大きくはでに
+  function startImpact(q) {
+    const F = CLUB_FX[club];
+    impact = { t: 0, club, q, x: ball.x, y: ball.y, a: aim, seed: rnd() * 9, size: F.size * (0.5 + 0.5 * q) };
+    hitStop = q >= 1 && club !== PT ? 0.07 : 0;
+    shake = calm || club === PT ? 0 : q * (club <= 1 ? 1 : 0.45);
+    if (club !== PT) burst(ball.x, ball.y, rgba(F.col), Math.round(14 * q), 7, 0.2);
+  }
+  function updateImpact(dt) {
+    shake = Math.max(0, shake - dt * 4);
+    if (impact) { impact.t += dt; if (impact.t > 0.75) impact = null; }
+  }
+  function starPath(x, y, n, r1, r2, rot = 0) {
+    ctx.beginPath();
+    for (let k = 0; k < n * 2; k++) { const a = rot + k * Math.PI / n, r = k % 2 ? r2 : r1; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+    ctx.closePath();
+  }
+  const ovalPath = (x, y, rx, ry, rot = 0) => { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, Math.PI * 2); };
+  // インパクトの絵。(X, Y) は打った場所、S は大きさの基準（ピクセル）、u は進み（0〜1）
+  function drawImpactArt(X, Y, S, u) {
+    const { art, col, sub } = CLUB_FX[impact.club], out = 1 - (1 - u) ** 3, fade = clamp((1 - u) * 1.8, 0, 1), sd = impact.seed;
+    const lw = Math.max(PIXW, S * 0.045), around = (n, f) => { for (let k = 0; k < n; k++) { const a = sd + k / n * Math.PI * 2; f(a, Math.cos(a), Math.sin(a), k); } };
+    ctx.save();
+    ctx.globalAlpha = fade; ctx.lineWidth = lw; ctx.lineJoin = 'round';
+    // 地面を走る輪
+    ctx.strokeStyle = rgba(col); ovalPath(X, Y, S * 1.25 * out, S * 0.42 * out); ctx.stroke();
+    Y -= S * 0.12;
+    if (art === 'fire') {
+      // 爆発：赤・黄・白のとげとげが重なって広がり、火の粉が飛ぶ
+      [[1.05, col], [0.75, sub], [0.42, [255, 255, 255]]].forEach(([r, c], i) => { ctx.fillStyle = rgba(c); const R = S * r * (0.45 + 0.6 * out) * (u > 0.55 ? 1 - (u - 0.55) * (0.8 + i * 0.5) : 1); starPath(X, Y, 11, Math.max(0, R), Math.max(0, R * 0.6), sd + i + u); ctx.fill(); });
+      around(9, (a, c, s, k) => { const r = S * (0.5 + 0.95 * out) * (0.8 + 0.2 * (k % 3)), q = S * 0.1 * (1 - u); ctx.fillStyle = rgba(k % 2 ? sub : col); ctx.fillRect(X + c * r - q / 2, Y + s * r * 0.8 - S * 0.25 * out - q / 2, q, q); });
+    } else if (art === 'wind') {
+      // つむじ風：回りながら広がる三日月
+      for (let k = 0; k < 6; k++) { const r = S * (0.3 + 0.16 * k) * (0.5 + 0.7 * out), a = sd + k * 1.3 + u * 7; ctx.strokeStyle = rgba(k % 2 ? sub : col); ctx.lineWidth = lw * (1.8 - k * 0.15); ctx.beginPath(); ctx.ellipse(X, Y, r, r * 0.62, 0, a, a + 1.7); ctx.stroke(); }
+    } else if (art === 'bolt') {
+      // いなずま：ぎざぎざが四方へ走る
+      around(7, (a, c, s, k) => {
+        const R = S * (0.35 + 0.95 * out) * (k % 2 ? 0.75 : 1);
+        for (const [w, cc] of [[2.4, col], [0.9, sub]]) {
+          ctx.strokeStyle = rgba(cc); ctx.lineWidth = lw * w; ctx.beginPath(); ctx.moveTo(X + c * S * 0.12, Y + s * S * 0.12);
+          for (let i = 1; i <= 4; i++) { const r = R * i / 4, z = i === 4 ? 0 : (i % 2 ? 1 : -1) * S * 0.09; ctx.lineTo(X + c * r - s * z, Y + s * r * 0.85 + c * z); }
+          ctx.stroke();
+        }
+      });
+      ctx.fillStyle = rgba(sub); starPath(X, Y, 4, S * 0.4 * (1 - u), S * 0.1 * (1 - u), sd); ctx.fill();
+    } else if (art === 'leaf') {
+      // 一刀両断：三日月の切りあとと、舞う葉
+      ctx.fillStyle = rgba(sub);
+      for (const [r, c, o] of [[1, col, 0], [0.8, [255, 255, 255], 0.06]]) { ctx.fillStyle = rgba(c); const R = S * r * (0.7 + 0.4 * out), th = 0.34 * (1 - u); ctx.beginPath(); ctx.ellipse(X - S * o, Y, R, R * 0.8, -0.5, -1.9, 0.9); ctx.ellipse(X - S * o, Y, R * (1 - th), R * 0.8 * (1 - th), -0.5, 0.9, -1.9, true); ctx.fill(); }
+      around(8, (a, c, s, k) => { const r = S * (0.25 + 1.05 * out); ctx.fillStyle = rgba(k % 2 ? sub : col); ovalPath(X + c * r, Y + s * r * 0.7 - S * 0.3 * out + S * 0.35 * u * u, S * 0.13, S * 0.055, a + u * 5); ctx.fill(); });
+    } else if (art === 'ice') {
+      // 氷の結晶：とがったかけらが放射状に
+      around(10, (a, c, s, k) => {
+        const r0 = S * (0.15 + 0.5 * out), L = S * (k % 2 ? 0.34 : 0.6) * (1 - u * 0.5), w = S * 0.075;
+        ctx.beginPath(); ctx.moveTo(X + c * r0, Y + s * r0); ctx.lineTo(X + c * (r0 + L * 0.4) - s * w, Y + s * (r0 + L * 0.4) + c * w); ctx.lineTo(X + c * (r0 + L), Y + s * (r0 + L)); ctx.lineTo(X + c * (r0 + L * 0.4) + s * w, Y + s * (r0 + L * 0.4) - c * w); ctx.closePath();
+        ctx.fillStyle = rgba(k % 2 ? sub : col); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = lw * 0.5; ctx.stroke();
+      });
+    } else if (art === 'flower') {
+      // 花：ひらいて、花びらが舞う
+      around(5, (a, c, s) => { const b = a + u * 1.2, r = S * 0.34 * out; ctx.fillStyle = rgba(col); ovalPath(X + Math.cos(b) * r, Y + Math.sin(b) * r, S * 0.3 * out, S * 0.2 * out, b); ctx.fill(); });
+      ctx.fillStyle = rgba(sub); ovalPath(X, Y, S * 0.17 * out, S * 0.17 * out); ctx.fill();
+      around(9, (a, c, s, k) => { const r = S * (0.4 + 0.85 * out); ctx.fillStyle = rgba(k % 3 ? col : [255, 225, 240]); ovalPath(X + c * r + Math.sin(u * 9 + k) * S * 0.05, Y + s * r * 0.7 - S * 0.35 * out + S * 0.3 * u * u, S * 0.09, S * 0.05, a + u * 4); ctx.fill(); });
+    } else if (art === 'star') {
+      // きらきら：大小の星がはじける
+      ctx.fillStyle = 'rgba(255,255,255,1)'; starPath(X, Y, 4, S * 0.75 * (1 - u), S * 0.12 * (1 - u), Math.PI / 4); ctx.fill();
+      around(8, (a, c, s, k) => { const r = S * (0.25 + 0.95 * out) * (k % 2 ? 0.72 : 1), q = S * (k % 2 ? 0.1 : 0.17) * (1 - u * 0.4); ctx.fillStyle = rgba(k % 2 ? sub : col); starPath(X + c * r, Y + s * r * 0.75 - S * 0.25 * out, 5, q, q * 0.45, a + u * 4); ctx.fill(); });
+    } else {
+      // パター：しずかな波紋
+      for (let k = 1; k <= 2; k++) { const v = clamp(out - k * 0.22, 0, 1); ctx.strokeStyle = rgba(sub); ovalPath(X, Y + S * 0.12, S * 1.5 * v, S * 0.5 * v); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+  function drawImpactWord(X, Y, S) {
+    const F = CLUB_FX[impact.club], t = impact.t, pop = t < 0.1 ? 0.5 + t * 8 : Math.max(1, 1.3 - (t - 0.1) * 3);
+    const fs = clamp(S * 0.42, 15, 34);
+    ctx.save();
+    ctx.font = `${Math.round(fs)}px DotGothic16, monospace`; ctx.textAlign = 'center';
+    const w = ctx.measureText(F.word).width / 2 + 8;
+    ctx.translate(clamp(X + S * 0.5, w, W - w), Math.max(150, Y - S * 0.95 - t * 24)); ctx.rotate(-0.12); ctx.scale(pop, pop);
+    ctx.globalAlpha = clamp((0.75 - t) / 0.2, 0, 1); ctx.lineJoin = 'round';
+    ctx.lineWidth = fs * 0.34; ctx.strokeStyle = '#201418'; ctx.strokeText(F.word, 0, 0);
+    ctx.lineWidth = fs * 0.12; ctx.strokeStyle = '#ffffff'; ctx.strokeText(F.word, 0, 0);
+    ctx.fillStyle = rgba(impact.club === PT ? [60, 120, 190] : F.col.map((v) => v * 0.92)); ctx.fillText(F.word, 0, 0);
+    ctx.restore();
+  }
+  const impactSize = () => clamp(Math.min(W, Hh) * 0.24, 60, 130) * impact.size;
+  function drawImpact3d() {
+    if (!impact) return;
+    const q = P3(impact.x, impact.y, 0);
+    if (!q) return;
+    drawImpactArt(q.x, q.y, impactSize(), clamp(impact.t / 0.55, 0, 1));
+    const c0 = ctx; ctx = mainCtx; impact.at = { x: q.x, y: q.y }; ctx = c0;
+  }
+  function drawImpact2d() {
+    if (!impact) return;
+    const x = SX(impact.x), y = SY(impact.y), pw = PIXW; PIXW = 1.5;
+    drawImpactArt(x, y, impactSize() * 0.75, clamp(impact.t / 0.55, 0, 1)); PIXW = pw;
+    impact.at = { x, y };
+  }
+  // ふったクラブの残像（ヘッドの通り道）。u：-1 がトップ、0 がインパクト、1 がフィニッシュ
+  function swingArc() {
+    let u = null, top = 1, fade = 1;
+    if (state === 'swing' && swing && swing.phase === 'strike') { top = golferTop(); u = -golferPose().b; }
+    else if (state === 'swing' && swing && swing.phase === 'down' && swing.back && swing.g < swing.power) { top = Math.min(swing.power, 1.1); u = -golferPose().b; }
+    else if ((state === 'fly' || state === 'msg') && followT < 0.6) { u = golferPose().f; fade = clamp((0.6 - followT) / 0.25, 0, 1); }
+    if (u === null) return null;
+    const a = Math.max(-top, u - 1.1), n = 16;
+    return { fade, u, poses: Array.from({ length: n + 1 }, (_, i) => { const v = a + (u - a) * i / n; return v < 0 ? { b: -v, f: 0 } : { b: 0, f: v }; }) };
+  }
+  const golferTop = () => (swing.res ? Math.min(swing.top / GT, 1.1) : Math.min(swing.top, 1.1));
+  function drawArc(pts, X, Y, k, ci, fade) {
+    const c = CLUB_FX[ci].col, n = pts.length - 1;
+    ctx.save(); ctx.lineCap = 'round';
+    for (let i = 1; i <= n; i++) {
+      const v = i / n;
+      ctx.strokeStyle = rgba(mixCol(c, [255, 255, 255], v * v * 0.6), v * 0.85 * fade); ctx.lineWidth = Math.max(1, k * (1 + v * (CLUBS[ci].putter ? 1 : 4)));
+      ctx.beginPath(); ctx.moveTo(X + pts[i - 1][0] * k, Y + pts[i - 1][1] * k); ctx.lineTo(X + pts[i][0] * k, Y + pts[i][1] * k); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  const mixCol = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  // 球の軌道：クラブの色。うしろほどうすく。スーパーショットは虹色
+  function drawTrail(pts, w) {
+    const n = pts.length - 1, col = CLUB_FX[shotClub].col, now = performance.now() / 6;
+    if (n < 1) return;
+    ctx.save(); ctx.lineCap = 'round';
+    const hue = (i, al) => (superOn ? `hsla(${((i * 9 - now) % 360 + 360) % 360},100%,62%,${al})` : rgba(col, al));
+    // 外側のぼんやりした光、色の帯、球の近くの白い芯
+    for (const [k, al, from] of [[3, 0.28, 0], [1.5, 1, 0], [0.6, 1, 0.55]]) for (let i = 1; i <= n; i++) {
+      const a = pts[i - 1], b = pts[i], v = i / n;
+      if (!a || !b || v < from) continue;
+      ctx.strokeStyle = from ? `rgba(255,255,255,${(v - from) / (1 - from)})` : hue(i, al * (0.45 + 0.55 * v));
+      ctx.lineWidth = w * k * (0.5 + 0.5 * v); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // 飛んでいる球からこぼれる光（クラブの色と、服の色）
+  let sparkT = 0;
+  function flySparks(dt) {
+    sparkT += dt;
+    if (ball.putt || ball.hidden || ball.z < 0.5 || sparkT < 0.035) return;
+    sparkT = 0;
+    particles.push({ x: ball.x, y: ball.y, z: ball.z, vx: (rnd() - 0.5) * 3, vy: (rnd() - 0.5) * 3, vz: rnd() * 2, t: 0, life: 0.5, color: rnd() < 0.5 ? rgba(CLUB_FX[shotClub].col) : `rgb(${OUTFITS[outfit].trail})` });
   }
 
   // ---- ゴルファー ----
@@ -2499,7 +2672,7 @@ window.GolferArt = (function () {
   function wear(i) { outfit = i; }
   // しぐさ：ときどきまばたきして、ねらう先をちらっと見る
   function golferLook(ci) {
-    const t = performance.now() / 1000, o = { ...golferPose(), club: clubKind(ci), t, blink: t % 3.4 < 0.13 };
+    const t = performance.now() / 1000, o = { ...golferPose(), club: clubKind(ci), tint: CLUB_FX[ci].col, t, blink: t % 3.4 < 0.13 };
     if (state === 'aim' || state === 'intro') { const q = t % 6, u = clamp(Math.min(q - 3.6, 5.2 - q) / 0.25, 0, 1); o.look = -0.42 + 1.1 * u; o.up = u; }
     return o;
   }
@@ -2541,35 +2714,38 @@ window.GolferArt = (function () {
     const view = [-Math.sin(g.a) * vx + Math.cos(g.a) * vy, Math.max(vh, -Math.hypot(vx, vy) * 4), Math.cos(g.a) * vx + Math.sin(g.a) * vy];
     const q = P3(fp.x, fp.y, 0) || qb;
     golferShadow(qb.x + (q.x - qb.x) * s / qb.s, qb.y + (q.y - qb.y) * s / qb.s, s);
-    blitLo(Art.render(golferLook(g.club), OUTFITS[outfit], view, s / PIXW, ANCHOR), qb.x, qb.y);
+    const A = swingArc(), r = Art.render(golferLook(g.club), OUTFITS[outfit], view, s / PIXW, ANCHOR, A && A.poses);
+    const arc = () => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); drawArc(r.arc, Math.round(qb.x / PIXW), Math.round(qb.y / PIXW), 1, g.club, A.fade); ctx.restore(); };
+    if (A && A.u > 0.35) arc();   // ふりぬいたあとは体の向こう側
+    blitLo(r, qb.x, qb.y);
+    if (A && A.u <= 0.35) arc();
   }
   // 上から見た図でも、ななめ上から見たキャラを置く（遠くから見ても分かるよう大きめに）
   function drawGolfer2d() {
     const holed = state === 'holed', g = holed ? { x: H.pin.x, y: H.pin.y, a: 0, club: PT } : golferAt();
     if (!g) return;
     const s = Math.max(cam.s * 1.1, 20), px = 2, c = 0.64;
+    let A = null;
     const r = holed ? Art.render(cheerPose(), OUTFITS[outfit], [-1, -0.4, -0.12], s / px, [0, 0, 1.1])
-      : Art.render(golferLook(g.club), OUTFITS[outfit], [-Math.cos(g.a) * c, -0.77, -Math.sin(g.a) * c], s / px, ANCHOR);
+      : Art.render(golferLook(g.club), OUTFITS[outfit], [-Math.cos(g.a) * c, -0.77, -Math.sin(g.a) * c], s / px, ANCHOR, (A = swingArc()) && A.poses);
     ctx.save(); ctx.imageSmoothingEnabled = false;
     ctx.drawImage(r.cv, Math.round(SX(g.x)) - r.ox * px, Math.round(SY(g.y)) - r.oy * px, r.cv.width * px, r.cv.height * px);
     ctx.restore();
+    if (A) drawArc(r.arc, SX(g.x), SY(g.y), px, g.club, A.fade);
   }
   // 服えらびの見本
   function outfitImg(i) {
     const r = Art.render({ cheer: true, mood: 'happy', t: 0.2 }, OUTFITS[i], [-1, -0.12, -0.3], 19, [0, 0, 0]);
     return `<img src="${r.cv.toDataURL()}" width="${r.cv.width}" height="${r.cv.height}" alt="">`;
   }
-  const trailColor = (a) => `rgba(${superOn ? '255,150,40' : OUTFITS[outfit].trail},${a})`;
   function drawBall() {
     if (ball.hidden) return;
     const x = SX(ball.x), y = SY(ball.y);
     const r = Math.max(2.6, 0.22 * cam.s) * (1 + ball.z / 30);
     // 軌跡
     if (trail.length > 1) {
-      ctx.strokeStyle = trailColor(0.55); ctx.lineWidth = superOn ? 4 : 1.5;
-      ctx.beginPath();
-      trail.forEach((p, i) => { const px = SX(p.x), py = SY(p.y) - p.z * Math.min(cam.s, 4) * 0.6; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
-      ctx.stroke();
+      const hk = Math.min(cam.s, 4) * 0.6;
+      drawTrail(trail.map((p) => ({ x: SX(p.x), y: SY(p.y) - p.z * hk })), superOn ? 5 : 2.5);
     }
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath(); ctx.ellipse(x + 1 + ball.z * 0.3, y + 1, Math.max(2.2, 0.22 * cam.s), Math.max(1.6, 0.16 * cam.s), 0, 0, Math.PI * 2); ctx.fill();
@@ -2594,7 +2770,9 @@ window.GolferArt = (function () {
   function draw3d() {
     if (r3Hole !== H) { R3.setHole(H, heightAt); r3Hole = H; cam3.init = false; }
     if (!cam3.init) updateCam3(0);
-    R3.setCamera(cam3.e, cam3.t, Math.max(0, cam3.e[2] - gh(cam3.e[0], cam3.e[1]) - 10));
+    const sk = shake * shake * 0.22, t9 = performance.now() / 18;   // 強く打ったときのゆれ
+    const jolt = (v) => (sk ? [v[0] + Math.sin(t9 * 1.7) * sk, v[1] + Math.cos(t9 * 1.3) * sk, v[2] + Math.sin(t9 * 2.1) * sk] : v);
+    R3.setCamera(jolt(cam3.e), jolt(cam3.t), Math.max(0, cam3.e[2] - gh(cam3.e[0], cam3.e[1]) - 10));
     R3.render();
     ctx.clearRect(0, 0, W, Hh);
     // ボール・ピン・線は 3D と同じ粗さのドットで描く（文字や計器はくっきり）
@@ -2611,6 +2789,7 @@ window.GolferArt = (function () {
       drawPin3d();
       if (state === 'aim' || state === 'swing') drawAim3d();
       drawGolfer3d();
+      drawImpact3d();
       drawBall3d();
       drawParticles3d();
     } finally { ctx = mainCtx; }
@@ -2722,7 +2901,8 @@ window.GolferArt = (function () {
     ctx.setLineDash([PIXW * 3, PIXW * 3]); ctx.lineDashOffset = -performance.now() / 40;
     line3d(gnd); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(255,240,150,0.6)'; ctx.lineWidth = Math.max(2, PIXW);
+    ctx.strokeStyle = 'rgba(20,20,40,0.25)'; ctx.lineWidth = Math.max(2, PIXW) * 2; line3d(air); ctx.stroke();
+    ctx.strokeStyle = rgba(CLUB_FX[club].col, 0.85); ctx.lineWidth = Math.max(2, PIXW);
     line3d(air); ctx.stroke();
     // 落ちる所の丸
     const L = pr.land, ring = [];
@@ -2748,8 +2928,7 @@ window.GolferArt = (function () {
   }
   function drawBall3d() {
     if (trail.length > 1) {
-      ctx.strokeStyle = trailColor(0.7); ctx.lineWidth = Math.max(2, PIXW) * (superOn ? 2.5 : 1);
-      line3d(trail.map((p) => P3(p.x, p.y, p.z)).concat(ball.hidden ? [] : [P3(ball.x, ball.y, ball.z)])); ctx.stroke();
+      drawTrail(trail.map((p) => P3(p.x, p.y, p.z)).concat(ball.hidden ? [] : [P3(ball.x, ball.y, ball.z)]), Math.max(3, PIXW) * (superOn ? 1.9 : 1.2));
     }
     if (ball.hidden) return;
     const sh = P3(ball.x, ball.y, 0.01), b = P3(ball.x, ball.y, ball.z + 0.05);
@@ -2956,6 +3135,7 @@ window.GolferArt = (function () {
     }
   }
   function drawPopups() {
+    if (impact && impact.at) drawImpactWord(impact.at.x, impact.at.y, impactSize());
     if (flash > 0) { ctx.fillStyle = `rgba(255,236,150,${flash * 0.35})`; ctx.fillRect(0, 0, W, Hh); }
     ctx.textAlign = 'center';
     let y = Hh * (state === 'holed' ? 0.2 : 0.38);
@@ -3029,11 +3209,14 @@ window.GolferArt = (function () {
   function update(dt) {
     if (state === 'intro') { introT += dt; if (introT > introLen()) endIntro(); }
     updateSwing(dt);
+    updateImpact(dt);
     followT += dt; flash = Math.max(0, flash - dt * 4);
     holdRepeat(dt);
     if (state === 'fly') {
       // カップの近くはスローで見せる。押していれば早送り
       const near = ball.putt && dist(ball.x, ball.y, H.pin.x, H.pin.y) < 1.2 && dist(shotFrom.x, shotFrom.y, H.pin.x, H.pin.y) > 2.5;
+      if (hitStop > 0) { hitStop -= dt; dt = 0; }   // 当たった瞬間、ほんの少し止める
+      flySparks(dt);
       physT += dt * 1.15 * (near ? 0.45 : ff ? 3.5 : 1);
       while (physT >= STEP && state === 'fly') { physT -= STEP; stepBall(ball, STEP); checkStar(); }
       if (state === 'fly') {
@@ -3317,7 +3500,7 @@ window.GolferArt = (function () {
   showTitle();
   requestAnimationFrame((t) => { lastT = t; frame(t); });
   // テスト用
-  window.__golf = { ZONE, update, playHole, get plans() { return plans; }, get planIdx() { return planIdx; }, usePlan, zone, ghost, tryPlan, judge, press: swingPress, get streak() { return streak; }, get scores() { return scores; }, set shots(v) { shotsMade = v; }, setOpt(k, v) { opts[k] = v; SET = SETS[opts.set]; useCourse(opts.course); }, GT, needleSpeed, planShots, get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, get swing() { return swing; }, setSet(k) { opts.set = k; SET = SETS[k]; }, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
+  window.__golf = { ZONE, update, playHole, get plans() { return plans; }, get planIdx() { return planIdx; }, usePlan, zone, ghost, tryPlan, judge, press: swingPress, get streak() { return streak; }, set streak(v) { streak = v; }, get scores() { return scores; }, set shots(v) { shotsMade = v; }, setOpt(k, v) { opts[k] = v; SET = SETS[opts.set]; useCourse(opts.course); }, GT, needleSpeed, planShots, get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, get swing() { return swing; }, setSet(k) { opts.set = k; SET = SETS[k]; }, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
 })();
 
 </script>
