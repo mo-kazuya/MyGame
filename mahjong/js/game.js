@@ -909,9 +909,9 @@ function renderActions() {
 
 function evPoint(e) { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 function hitTile(pt) {
-  const inside = h => pt.x >= h.x && pt.x < h.x + h.w && pt.y >= h.y - h.raise && pt.y < h.y + h.h;
-  // 2 段のとき、持ち上がった下の段の牌は上の段に少し重なるので、選んでいる牌を優先する
-  return ui.hits.find(h => h.id === ui.selected && inside(h)) || ui.hits.find(inside) || null;
+  // 指で押しやすいように、牌の少し上から画面の下はしまでを当たりにする
+  for (const h of ui.hits) if (pt.x >= h.x && pt.x < h.x + h.w && pt.y >= h.y - h.raise - 10) return h;
+  return null;
 }
 cv.addEventListener('pointerdown', e => {
   ensureAudio();
@@ -1069,25 +1069,18 @@ const tileOf = (id, w, o) => tileCanvas(kindOf(id), isAka(id), w, o);
 function layout(W, H) {
   const L = { W, H, portrait: W < H * 1.2 };
   if (L.portrait) {
-    L.tw = Math.max(16, Math.min(Math.floor((W - 12) / 14.6), 58));
+    L.tw = Math.max(16, Math.min((W - 4) / 14.2, 58));
     L.mw = Math.round(L.tw * 0.78);
     L.infoH = 56;
-    // 幅のせまいスマホでは手牌を 2 段（7 枚ずつ）にして、指で押しやすい大きさにする
-    if (L.tw < 40) {
-      L.cols = 7;
-      L.tw = Math.max(L.tw, Math.min(Math.floor((W - 12) / 7.4), Math.floor(H * 0.066), 56));
-    }
-    const rows = L.cols ? 2 : 1;
-    L.rowH = L.tw * 1.56 + 8;
-    const handRow = L.tw * 1.56 + (rows - 1) * L.rowH, meldRow = L.mw * 1.36 + L.mw * 0.12;
-    L.handY = H - 10 - handRow - (L.cols ? 0 : L.tw * 0.15); // 上の段の上端
+    const handRow = L.tw * 1.36 + L.tw * 0.2, meldRow = L.mw * 1.36 + L.mw * 0.12;
+    L.handY = H - 10 - handRow - L.tw * 0.15;
     L.meldY = L.handY - 8 - meldRow;
     const top = L.infoH + 2, bottom = L.meldY - 2, avail = bottom - top;
     // 縦長の画面では卓を縦に伸ばして、牌を少し大きくする
     L.pw = Math.min((W - 4) / 18.4, avail / 20.5);
     L.hx = W / 2 - 2; L.hy = Math.min(avail / 2, L.pw * 12);
     L.cx = W / 2; L.cy = top + avail / 2;
-    L.handX = (W - L.tw * (L.cols ? 7.35 : 14.4)) / 2;
+    L.handX = (W - L.tw * 14.2) / 2; // 14 枚とツモ牌のすき間で幅いっぱい
     L.meldRight = W - 6;
     L.hintY = L.meldY + meldRow / 2;
     L.actionsBottom = H - L.meldY + 4;
@@ -1283,21 +1276,19 @@ function drawMine() {
   const n = p.hand.length;
   const hasDrawn = n % 3 === 2 && p.drawn != null;
   const tiles = hasDrawn ? p.hand.filter(id => id !== p.drawn).concat([p.drawn]) : p.hand;
-  let x = L.handX, rowY = L.handY;
-  if (L.cols && n <= L.cols) rowY += L.rowH; // 1 段で足りるときは下の段だけ使う
+  let x = L.handX;
   const myTurn = pending && pending.kind === 'turn';
   tiles.forEach((id, i) => {
-    if (L.cols && i === L.cols) { x = L.handX; rowY += L.rowH; }
-    if (hasDrawn && i === n - 1) x += tw * 0.35;
+    if (hasDrawn && i === n - 1) x += tw * (L.portrait ? 0.2 : 0.35);
     const can = myTurn && canDiscard(id);
     const raise = can && (ui.selected === id || ui.hover === id) ? tw * 0.28 : 0;
-    const y = rowY - raise;
+    const y = L.handY - raise;
     drawTile(ctx, x, y, tw, id, { stand: true, dim: myTurn && !can, mark: ui.selected === id && can ? '#ffd84a' : null });
     if (myTurn && can && ui.tenpaiMap && ui.tenpaiMap.has(kindOf(id))) {
       ctx.fillStyle = '#ffd84a';
       ctx.beginPath(); ctx.moveTo(x + tw / 2 - 5, y - 9); ctx.lineTo(x + tw / 2 + 5, y - 9); ctx.lineTo(x + tw / 2, y - 3); ctx.fill();
     }
-    ui.hits.push({ id, x, y: rowY, w: tw, h: tw * 1.56, raise: tw * 0.3 });
+    ui.hits.push({ id, x, y: L.handY, w: tw, h: tw * 1.56, raise: tw * 0.3 });
     x += tw;
   });
   if (p.melds.length) drawMelds(p, 0, L.meldRight, L.meldY, L.mw);
