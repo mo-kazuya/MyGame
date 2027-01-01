@@ -64,12 +64,18 @@ body.demo .stat, body.demo #pause, body.demo #map, body.demo #meter { visibility
 #pad .gas, #pad .brake { grid-row: 2; }
 #pad button.hit { filter: brightness(1.6); transform: scale(0.97); }
 body.touch #pad { display: grid; }
-#wheel { display: none; grid-column: 1 / 3; grid-row: 1 / 3; place-self: center; width: 164px; height: 164px; border-radius: 50%; touch-action: none; }
+body { --wheel: min(57vw, 36vh, 250px); }   /* ハンドルの直径 */
+#wheel { display: none; grid-column: 1; grid-row: 1 / -1; place-self: center; width: var(--wheel); height: var(--wheel); border-radius: 50%; touch-action: none; }
 #wheel svg { display: block; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
 #wheel.hit svg { filter: brightness(1.3); }
 body.wheel #wheel { display: block; }
 body.wheel #pad [data-key=left], body.wheel #pad [data-key=right] { display: none; }
-body.wheel #pad { grid-template-rows: 78px 78px; }
+/* ハンドルを大きくとり、ボタンは右に縦に並べる */
+body.wheel #pad { grid-template-columns: var(--wheel) minmax(0, 1fr); grid-template-rows: repeat(3, minmax(0, 1fr)); height: calc(var(--wheel) + 22px); gap: 8px 12px; }
+body.wheel.auto #pad { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+body.wheel #pad button[data-key] { grid-column: 2; }
+body.wheel #pad .brake { grid-row: 2; }
+body.wheel #pad .gas { grid-row: 3; }
 body.auto #pad .gas { display: none; }
 body.auto #pad .brake { grid-column: 3 / 5; }
 body.demo #pad { display: none; }
@@ -85,8 +91,11 @@ body.demo #pad { display: none; }
   }
   body.demo.touch #pad { display: none; }
   #pad button { pointer-events: auto; opacity: 0.72; }
-  body.touch.wheel #pad { grid-template-rows: 70px 70px; }
-  #wheel { pointer-events: auto; opacity: 0.85; width: 160px; height: 160px; place-self: end start; }
+  body { --wheel: min(60vh, 240px); }
+  body.touch.wheel #pad { grid-template-columns: var(--wheel) minmax(0, 1fr) 192px; }
+  body.touch.wheel:not(.auto) #pad { grid-template-rows: repeat(3, minmax(0, 1fr)); }
+  body.touch.wheel #pad button[data-key] { grid-column: 3; }
+  #wheel { pointer-events: auto; opacity: 0.85; }
   #pad .turbo, body.auto #pad .brake { grid-column: 4 / 6; }
   #pad .brake { grid-column: 4; } #pad .gas { grid-column: 5; }
   #msg { top: 12%; } #msg.big { font-size: 64px; }
