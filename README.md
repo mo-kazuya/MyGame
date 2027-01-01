@@ -17,6 +17,7 @@
 | [`ashen-depths/`](ashen-depths/) | [灰の迷宮](ashen-depths/README.md) | ローグライク（ローグ風） |
 | [`mahjong/`](mahjong/) | [月夜の雀荘](mahjong/README.md) | 麻雀（4人打ちリーチ麻雀） |
 | [`golf/`](golf/) | [ひだまりゴルフ](golf/README.md) | ゴルフ（9ホール） |
+| [`racing/`](racing/) | [夕凪グランプリ](racing/README.md) | カーレース（3コース） |
 
 ## 構成
 
@@ -33,6 +34,7 @@ brain-memory/        記憶道場
 ashen-depths/        灰の迷宮
 mahjong/             月夜の雀荘
 golf/                ひだまりゴルフ
+racing/              夕凪グランプリ
 ```
 
 各ゲームはフォルダの中だけで完結していて、ほかのフォルダのファイルは使いません。

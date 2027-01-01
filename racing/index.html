@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1c1630">
+<title>夕凪グランプリ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1.0">
+</head>
+<body>
+<div id="top">
+  <button id="pause" title="ポーズ（P / Esc）" aria-label="ポーズ">Ⅱ</button>
+  <div class="stat" id="rankbox"><span class="lbl">順位</span><b id="rank">-</b></div>
+  <div class="stat"><span class="lbl">周</span><b id="lap">-</b></div>
+  <div class="stat"><span class="lbl">タイム</span><b id="time">0:00.0</b></div>
+  <div class="stat" id="bestbox"><span class="lbl">ベストラップ</span><b id="best">-</b></div>
+  <span class="grow"></span>
+  <button id="sound" title="音のオン・オフ（M）" aria-label="音のオン・オフ">♪</button>
+</div>
+<div id="field">
+  <canvas id="screen"></canvas>
+  <canvas id="map" width="200" height="200"></canvas>
+  <div id="meter">
+    <div class="speed"><b id="speed">0</b><span>km/h</span></div>
+    <div id="gauge"><i></i></div>
+    <div class="gl" id="gaugelabel">ターボ</div>
+  </div>
+  <div id="msg"></div>
+</div>
+<div id="pad">
+  <button data-key="left" aria-label="左">◀</button>
+  <button data-key="right" aria-label="右">▶</button>
+  <button data-key="brake" class="brake">ブレーキ</button>
+  <button data-key="gas" class="gas">アクセル</button>
+  <button data-key="turbo" class="turbo">ターボ</button>
+</div>
+<div id="overlay"></div>
+<script src="js/course.js?v=1.0"></script>
+<script src="js/sim.js?v=1.0"></script>
+<script src="js/draw.js?v=1.0"></script>
+<script src="js/game.js?v=1.0"></script>
+</body>
+</html>
