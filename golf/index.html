@@ -9,7 +9,7 @@
 <title>ひだまりゴルフ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1.8">
+<link rel="stylesheet" href="style.css?v=2.5">
 </head>
 <body>
 <div id="top">
@@ -23,12 +23,13 @@
   <button id="sound" title="音のオン・オフ">♪</button>
 </div>
 <div id="field"><canvas id="screen3d"></canvas><canvas id="screen"></canvas>
-  <button id="spinBtn" class="hidden" title="球すじ（Q/E 曲げる・R/F 高さ）"><canvas id="spinMini"></canvas><span id="spinLbl">ふつう</span></button>
-  <div id="spinPop" class="hidden">
-    <div class="ttl">球すじ <span id="spinTxt">ふつう</span></div>
-    <canvas id="spinPad"></canvas>
-    <p>赤い点を動かして選ぶ。上＝高い球（すぐ止まる・木をこえる）、下＝低い球（風に強い・よく転がる）、左右＝そちらへ曲がる</p>
-    <div class="row"><button id="spinReset">ふつうにもどす</button><button id="spinOk">OK</button></div>
+  <div id="spin" class="hidden" role="group" aria-label="球すじ">
+    <span id="spinLbl">ふつう</span>
+    <button class="u" data-c="0" data-h="1" aria-label="高い球（R）">▲<small>高い</small></button>
+    <button class="l" data-c="-1" data-h="0" aria-label="左へ曲げる（Q）">◀<small>左曲げ</small></button>
+    <button class="m" aria-label="ふつうにもどす"><canvas id="spinBall"></canvas></button>
+    <button class="r" data-c="1" data-h="0" aria-label="右へ曲げる（E）">▶<small>右曲げ</small></button>
+    <button class="d" data-c="0" data-h="-1" aria-label="低い球（F）"><small>低い</small>▼</button>
   </div>
 </div>
 <div id="ctrl">
@@ -41,10 +42,12 @@
     <button id="aimL" aria-label="左に向ける">↺</button>
     <button id="aimR" aria-label="右に向ける">↻</button>
   </div>
+  <button id="planBtn"><span id="planNo">ねらい</span><b id="planName"></b><span id="planDist"></span></button>
   <button id="shot">ショット</button>
 </div>
 <div id="overlay"></div>
 <script src="view3d.js?v=1.3"></script>
-<script src="game.js?v=2.0"></script>
+<script src="golfer.js?v=1.2"></script>
+<script src="game.js?v=3.6"></script>
 </body>
 </html>

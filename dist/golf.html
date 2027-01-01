@@ -61,7 +61,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   min-width: 48px; height: 50px;
   touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-#ctrl button:disabled { opacity: 0.35; cursor: default; }
+#ctrl button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 #ctrl button.hit { background: #3e7a48; border-color: #d0ffc0; }
 .grp { display: flex; gap: 6px; align-items: stretch; }
 #clubBox {
@@ -75,7 +75,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   background: #c0502a !important; border-color: #ffd0a0 !important;
 }
 #shot.swing { background: #e0a020 !important; border-color: #fff0a0 !important; color: #2a1a00; }
-#shot:disabled { opacity: 0.4; }
+#shot[aria-disabled="true"] { opacity: 0.4; }
 
 /* 幅の狭いスマホではショットボタンを下の段いっぱいに */
 @media (max-width: 440px) {
@@ -162,32 +162,31 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   .card { font-size: 12px; }
 }
 
-/* 球すじ（曲げる・高さ） */
-#spinBtn {
-  position: absolute; right: 10px; bottom: 70px; z-index: 2;
-  width: 64px; padding: 4px 2px 3px; border-radius: 10px;
-  display: flex; flex-direction: column; align-items: center; gap: 1px;
-  background: rgba(8,24,12,0.78); border: 2px solid #6a9a62; touch-action: manipulation;
+/* 球すじの十字ボタン（曲げる・高さ） */
+#spin {
+  position: absolute; right: 8px; bottom: 84px; z-index: 2;
+  display: grid; grid-template: 18px repeat(3, 46px) / repeat(3, 46px);
+  grid-template-areas: "t t t" ". u ." "l m r" ". d .";
+  pointer-events: none;
 }
-#spinBtn.set { border-color: #ffe066; }
-#spinBtn.hidden, #spinPop.hidden { display: none; }
-#spinBtn:disabled { opacity: 0.5; }
-#spinMini { width: 40px; height: 40px; }
-#spinLbl { font-size: 11px; line-height: 1.2; color: #ffe066; white-space: nowrap; }
-#spinPop {
-  position: absolute; right: 10px; bottom: 154px; z-index: 2; width: 236px; max-height: calc(100% - 164px); overflow: auto;
-  background: rgba(16,40,22,0.95); border: 2px solid #f0f7e0; border-radius: 8px; padding: 8px 10px; text-align: center;
-  box-shadow: 0 0 0 2px #000;
+#spin.hidden { display: none; }
+#spin.dim { opacity: 0.35; }
+#spinLbl { grid-area: t; justify-self: end; padding: 1px 6px; font-size: 12px; line-height: 16px; white-space: nowrap; background: rgba(8,24,12,0.72); color: #c8e0c0; }
+#spin.set #spinLbl { color: #1c1600; background: #ffd830; }
+#spin button {
+  pointer-events: auto; padding: 0; border: 2px solid #6a9a62; background: rgba(8,24,12,0.78);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 16px; line-height: 1.05; touch-action: none;
 }
-#spinPop .ttl { font-size: 15px; color: #c8e0c0; }
-#spinPop .ttl span { display: block; color: #ffe066; }
-#spinPad { width: 200px; height: 200px; touch-action: none; cursor: pointer; }
-#spinPop p { margin: 2px 0 6px; font-size: 11px; line-height: 1.45; color: #d0e4c8; text-align: left; }
-#spinPop .row { display: flex; gap: 6px; justify-content: center; }
-#spinPop .row button { padding: 6px 10px; font-size: 14px; background: #2a5432; border: 2px solid #6a9a62; border-radius: 6px; }
+#spin small { font-size: 11px; color: #d0e4c8; }
+#spin .u { grid-area: u; } #spin .l { grid-area: l; } #spin .m { grid-area: m; border-color: transparent; background: none; } #spin .r { grid-area: r; } #spin .d { grid-area: d; }
+#spin button.on { background: #a07800; border-color: #ffe066; }
+#spin button[aria-disabled="true"] { color: #ffe9a0; cursor: default; }
+#spin button:active:not([aria-disabled="true"]) { transform: translate(1px, 1px); }
+#spinBall { width: 44px; height: 44px; display: block; }
 @media (orientation: landscape) and (max-height: 520px) {
-  #spinPop { bottom: auto; top: 8px; right: 84px; max-height: calc(100% - 16px); }
-  #spinPad { width: 150px; height: 150px; }
+  #spin { grid-template-rows: 18px repeat(3, 40px); grid-template-columns: repeat(3, 40px); bottom: 74px; }
+  #spinBall { width: 38px; height: 38px; }
 }
 
 /* 3D 表示 */
@@ -201,12 +200,96 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
 
 /* レトロ風：角ばったボタンと、ずらした影 */
 #ctrl button, #clubBox, .panel .opt button, .panel button.go, .panel button.sub,
-#spinBtn, #spinPop, #spinPop .row button { border-radius: 0; }
-#ctrl button, .panel .opt button, .panel button.go, .panel button.sub, #spinBtn, #spinPop .row button {
+#spin button { border-radius: 0; }
+#ctrl button, .panel .opt button, .panel button.go, .panel button.sub {
   box-shadow: 3px 3px 0 #06140a;
 }
-#ctrl button:active:not(:disabled), #ctrl button.hit, .panel button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #06140a; }
+#ctrl button:active:not([aria-disabled="true"]), #ctrl button.hit, .panel button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #06140a; }
 .panel { border-radius: 0; }
+
+/* かんたん操作：ねらいとショットの 2 つだけ */
+#planBtn { display: none; }
+body.simple #ctrl .grp { display: none; }
+body.simple #ctrl { flex-wrap: nowrap; }
+body.simple #planBtn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  flex: 1 1 42%; max-width: 230px; height: 72px; line-height: 1.2;
+}
+body.simple #planBtn span { font-size: 12px; color: #c8e0c0; white-space: nowrap; }
+body.simple #planBtn b { font-weight: normal; font-size: 18px; color: #ffe066; white-space: nowrap; }
+body.simple #planBtn.one[aria-disabled="true"] { opacity: 0.8; border-color: transparent; background: none; box-shadow: none; }
+body.simple #shot { flex: 1 1 58%; max-width: 320px; height: 72px !important; font-size: 24px !important; }
+@media (orientation: landscape) and (max-height: 520px) {
+  body.simple #planBtn, body.simple #shot { flex: none; width: 100%; }
+  body.simple #shot { height: 96px !important; }
+}
+
+/* タイトル */
+.how { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; font-size: 14px; line-height: 1.45; }
+.how > div { background: #12301b; border: 2px solid #4a7a4a; padding: 6px 12px; min-width: 124px; }
+.how b { display: block; font-weight: normal; color: #ffe066; font-size: 18px; line-height: 1.1; }
+.how i { font-style: normal; color: #ffe066; }
+.how .gold { color: #1c1600; background: #ffd830; padding: 0 4px; }
+.panel .opt .holes { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; }
+.panel .opt .holes button { padding: 4px 0; min-height: 44px; line-height: 1.2; }
+.holes b { display: block; font-weight: normal; font-size: 17px; }
+.holes span { display: block; font-size: 10px; letter-spacing: -1px; white-space: nowrap; }
+.holes i { font-style: normal; color: #14381d; }
+.holes i.on { color: #ffd830; }
+@media (max-width: 440px) { .panel .opt .holes { grid-template-columns: repeat(5, 1fr); } }
+.panel .opt .wear { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.panel .opt .wear button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; font-size: 11px; padding: 4px 0; white-space: nowrap; }
+.wear img { image-rendering: pixelated; max-width: 100%; }
+.wear button[aria-disabled="true"] img { filter: brightness(0.35); }
+.panel .opt .wear button[aria-disabled="true"] { opacity: 0.75; cursor: default; }
+/* ホールの結果のスター */
+.stars3 { display: flex; justify-content: center; gap: 16px; margin: 8px 0; }
+.stars3 b { display: block; font-weight: normal; font-size: 36px; line-height: 1.1; color: #4a7a4a; }
+.stars3 span { font-size: 12px; color: #c8e0c0; }
+.stars3 .on b { color: #ffd830; animation: pop 0.45s steps(5) both; }
+.stars3 .had b { color: #a08a30; }
+.stars3 div:nth-child(2) b { animation-delay: 0.2s; }
+.stars3 div:nth-child(3) b { animation-delay: 0.4s; }
+@keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.4); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .stars3 .on b { animation: none; } }
+
+/* いまのクラブの色 */
+#clubBox { box-shadow: inset 0 -5px 0 var(--club, #fff); }
+body.simple #planBtn:not(.one) { box-shadow: inset 0 -5px 0 var(--club, #fff), 3px 3px 0 #06140a; }
+body.simple #planBtn.one[aria-disabled="true"] { box-shadow: inset 0 -5px 0 var(--club, #fff); }
+
+/* クラブセット */
+.sets { margin: 10px 0; }
+.panel .sets .opt { margin: 0 0 6px; }
+.panel .sets .opt .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.panel .sets .opt button { padding-left: 0; padding-right: 0; white-space: nowrap; }
+.panel .sets .opt button.on { border-color: var(--set); box-shadow: inset 0 -5px 0 var(--set); }
+.setcard { border: 2px solid var(--set); background: rgba(0, 0, 0, 0.25); padding: 8px 10px; text-align: left; }
+.setcard .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; font-size: 13px; }
+.setcard .bars div { display: flex; justify-content: space-between; align-items: center; }
+.setcard .bars span { display: flex; gap: 3px; }
+.setcard .bars i { width: 11px; height: 11px; background: rgba(255, 255, 255, 0.16); }
+.setcard .bars i.on { background: var(--set); }
+.setcard p { margin: 7px 0 0; font-size: 13px; line-height: 1.5; min-height: 3em; }
+.setcard p b { color: #1a1410; background: var(--set); padding: 0 6px; margin-right: 6px; }
+/* 横持ちのスマホ：はじめるボタンをいつも下に見せる */
+@media (max-height: 480px) {
+  .panel { max-width: 640px; width: min(640px, 94vw); padding: 8px 14px; }
+  .panel h1 { font-size: 20px; margin: 0; }
+  .panel p { margin: 3px 0; }
+  .panel .opt { margin: 3px 0; }
+  .panel .opt .lbl { font-size: 11px; margin-bottom: 1px; }
+  .panel .how { margin: 3px 0; }
+  .panel .how div { padding: 2px 10px; }
+  .panel .how b { display: inline; margin-right: 6px; }
+  .panel .how br { display: none; }
+  .sets { margin: 3px 0; }
+  .setcard { padding: 4px 10px; }
+  .setcard .bars { grid-template-columns: repeat(4, auto); gap: 4px 10px; }
+  .setcard .bars i { width: 7px; }
+  .setcard p { min-height: 0; margin-top: 4px; }
+  .panel button.go[data-act="start"], .panel button.go[data-act="continue"] { position: sticky; bottom: 0; z-index: 1; }
+}
 
 </style>
 </head>
@@ -222,12 +305,13 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
   <button id="sound" title="音のオン・オフ">♪</button>
 </div>
 <div id="field"><canvas id="screen3d"></canvas><canvas id="screen"></canvas>
-  <button id="spinBtn" class="hidden" title="球すじ（Q/E 曲げる・R/F 高さ）"><canvas id="spinMini"></canvas><span id="spinLbl">ふつう</span></button>
-  <div id="spinPop" class="hidden">
-    <div class="ttl">球すじ <span id="spinTxt">ふつう</span></div>
-    <canvas id="spinPad"></canvas>
-    <p>赤い点を動かして選ぶ。上＝高い球（すぐ止まる・木をこえる）、下＝低い球（風に強い・よく転がる）、左右＝そちらへ曲がる</p>
-    <div class="row"><button id="spinReset">ふつうにもどす</button><button id="spinOk">OK</button></div>
+  <div id="spin" class="hidden" role="group" aria-label="球すじ">
+    <span id="spinLbl">ふつう</span>
+    <button class="u" data-c="0" data-h="1" aria-label="高い球（R）">▲<small>高い</small></button>
+    <button class="l" data-c="-1" data-h="0" aria-label="左へ曲げる（Q）">◀<small>左曲げ</small></button>
+    <button class="m" aria-label="ふつうにもどす"><canvas id="spinBall"></canvas></button>
+    <button class="r" data-c="1" data-h="0" aria-label="右へ曲げる（E）">▶<small>右曲げ</small></button>
+    <button class="d" data-c="0" data-h="-1" aria-label="低い球（F）"><small>低い</small>▼</button>
   </div>
 </div>
 <div id="ctrl">
@@ -240,6 +324,7 @@ button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation
     <button id="aimL" aria-label="左に向ける">↺</button>
     <button id="aimR" aria-label="右に向ける">↻</button>
   </div>
+  <button id="planBtn"><span id="planNo">ねらい</span><b id="planName"></b><span id="planDist"></span></button>
   <button id="shot">ショット</button>
 </div>
 <div id="overlay"></div>
@@ -562,7 +647,188 @@ window.Golf3D = (function () {
 </script>
 <script>
 'use strict';
-// ひだまりゴルフ：上から見たコースを 9 ホール回るゴルフゲーム。
+// ひだまりゴルフのゴルファー。頭の大きい 2 頭身のキャラを球や楕円で立体に組み、見る向きに合わせてドット絵にする。
+// モデルの座標（ヤード）：原点は足もと。+X が顔の向き（ボールのほう）、+Y が上、+Z がねらう向き（右打ち）
+window.GolferArt = (function () {
+  const BALL_X = 0.95;     // 足もとからボールまで
+  const HEIGHT = 2.25;     // 身長（ぼんぼんまで）
+  const V = (x, y, z) => [x, y, z];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = (a) => mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ease = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  // 向き（yaw：+Z のほうへ回る、pitch：下を向く）→ 前・上・左の 3 つの軸
+  function frame(yaw, pitch, roll = 0) {
+    const f = [Math.cos(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)], l0 = [-Math.sin(yaw), 0, Math.cos(yaw)], u0 = cross(l0, f);
+    const c = Math.cos(roll), s = Math.sin(roll);
+    return [f, add(mul(u0, c), mul(l0, s)), add(mul(l0, c), mul(u0, -s))];
+  }
+  const at = (o, F, p) => add(o, add(mul(F[0], p[0]), add(mul(F[1], p[1]), mul(F[2], p[2]))));
+
+  const SKIN = [255, 212, 170], CHEEK = [255, 158, 140], EYE = [44, 32, 40], WHITE = [255, 255, 255], HAIR = [122, 74, 40];
+  const SHAFT = [214, 220, 228], IRON = [168, 178, 192], WOOD = [70, 60, 76], OUT = [48, 34, 40];
+
+  // 顔：q は頭の中での位置（-1〜1。x 前、y 上、z 左）
+  function faceColor(mood, blink) {
+    return (q) => {
+      const [x, y, z] = q, az = Math.abs(z);
+      if (x < 0.02 + 0.18 * Math.max(0, y) || (y > 0.3 && x < 0.93)) {
+        if (az > 0.86 && x > -0.22 && y < 0.08 && y > -0.28) return SKIN;   // 耳のあたり
+        return y < -0.62 && x > -0.3 ? SKIN : HAIR;
+      }
+      const ez = (az - 0.4) / 0.13, ey = (y + 0.08) / 0.21;
+      if (mood === 'happy') { if (Math.abs(ez) < 1.25 && Math.abs(y - (0.06 - 0.16 * ez * ez)) < 0.07) return EYE; }
+      else if (mood === 'sad' || blink) { if (Math.abs(ez) < 1.2 && Math.abs(y + 0.12 + (mood === 'sad' ? 0.08 * ez : 0)) < 0.06) return EYE; }
+      else if (ez * ez + ey * ey < 1) return (az - 0.36) ** 2 / 0.0035 + (y - 0.02) ** 2 / 0.006 < 1 ? WHITE : EYE;
+      if (((az - 0.66) / 0.17) ** 2 + ((y + 0.36) / 0.12) ** 2 < 1) return CHEEK;
+      if (mood === 'happy') { if (az < 0.17 && y < -0.32 && y > -0.56 + az * 0.9) return [214, 74, 70]; }
+      else if (mood === 'sad') { if (az < 0.13 && Math.abs(y + 0.47 + z * z * 5) < 0.045) return [170, 84, 70]; }
+      else if (az < 0.12 && Math.abs(y + 0.42 - z * z * 5) < 0.045) return [190, 96, 80];
+      return SKIN;
+    };
+  }
+
+  // ポーズから部品（楕円）を並べる
+  function build(o, c) {
+    const parts = [];
+    const ell = (p, r, col, F) => parts.push({ p, r, col, F: F || frame(0, 0) });
+    const limb = (a, b, r0, r1, col) => { const n = Math.max(2, Math.ceil(Math.hypot(...sub(b, a)) / (Math.min(r0, r1) * 0.45))); for (let i = 0; i <= n; i++) { const r = r0 + (r1 - r0) * i / n; ell(mix(a, b, i / n), [r, r, r], col); } };
+    const b = clamp(o.b || 0, 0, 1.1), f = clamp(o.f || 0, 0, 1), putt = o.club === 'putter', cheer = o.mood && o.cheer;
+    const t = o.t || 0, breathe = Math.sin(t * 2.4) * 0.012;
+    const hop = cheer && o.mood === 'happy' ? Math.abs(Math.sin(t * 7)) * 0.3 : 0, squash = cheer && o.mood === 'happy' ? 1 - 0.1 * Math.max(0, 1 - hop / 0.08) : 1;
+    const k = putt ? 0.12 : 1;
+    const back = ease(0, 1, b) * k, fol = ease(0, 1, f) * k, fin = ease(0.45, 1, f) * k;
+    const lean = cheer ? 0 : 0.3 * (1 - fin * 0.9);                     // 前かがみ。フィニッシュで起きる
+    const yaw = cheer ? 0 : -1.05 * back + 1.35 * fol;                  // 胸の向き
+    const hipYaw = cheer ? 0 : -0.45 * back + 1.15 * fol;
+    const sway = cheer ? 0 : -0.05 * back + 0.13 * fol;                 // 体重の移動
+    const hip = V(-0.02, 0.5 * squash + hop, sway), HF = frame(hipYaw, 0), BF = frame(yaw, lean, cheer && o.mood === 'happy' ? Math.sin(t * 7) * 0.08 : 0);
+    const chest = add(hip, add(V(lean * 0.35, 0.36 * squash + breathe, 0), V(0, 0, 0)));
+
+    // 足（ねらうほうへ体重がのると、うしろの足はつま先立ち）
+    for (const s of [-1, 1]) {
+      const heel = s < 0 && !cheer ? fin * 0.16 : 0, ft = V(0.03, 0.07 + heel + hop, s * 0.23), j = at(hip, HF, V(0, -0.04, s * 0.17));
+      limb(j, mix(j, ft, 0.45), 0.17, 0.15, c.pants);
+      limb(mix(j, ft, 0.5), add(ft, V(0, 0.05, 0)), 0.1, 0.1, SKIN);
+      ell(add(ft, V(0, 0.07, 0)), [0.115, 0.06, 0.115], WHITE);
+      ell(add(ft, V(0.06, 0, 0)), [0.19, 0.1, 0.13], c.shoe, frame(hipYaw * (s < 0 ? 0.7 : 0.25), heel * 3));
+    }
+    // 体
+    ell(hip, [0.25, 0.2, 0.29], c.pants, HF);
+    ell(chest, [0.27, 0.34 * squash, 0.32], (q) => (q[1] > 0.76 ? WHITE : q[1] < -0.05 && q[1] > -0.3 ? WHITE : c.shirt), BF);
+
+    // 頭：構えではボールを見て、フィニッシュで球の行方を見る
+    const neck = at(chest, BF, V(0.0, 0.3, 0));
+    const hy = cheer ? (o.mood === 'sad' ? 0 : Math.sin(t * 7) * 0.12) : (o.look == null ? -0.42 : o.look) - 0.2 * back + 1.45 * fin + (putt ? 0.7 * ease(0.3, 1, f) : 0);
+    const hp = cheer ? (o.mood === 'sad' ? 0.2 : -0.12) : 0.2 * (1 - ease(0.2, 0.9, f)) * (1 - (o.up || 0)) - 0.06 * ease(0.5, 1, f);
+    const HD = frame(hy, hp, cheer && o.mood === 'sad' ? 0.12 : 0), head = add(neck, V(0.05 * (1 - fin), 0.4, 0));
+    ell(head, [0.49, 0.47, 0.52], faceColor(o.mood, o.blink), HD);
+    // うしろ髪・帽子・つば・ぼんぼん
+    ell(at(head, HD, V(-0.1, -0.12, 0)), [0.44, 0.42, 0.53], (q) => (q[0] < -0.05 && q[1] > -0.72 ? HAIR : null), HD);
+    ell(at(head, HD, V(-0.02, 0.07, 0)), [0.52, 0.47, 0.55], (q) => (q[1] < 0.3 ? null : q[1] < 0.45 ? c.band : c.cap), HD);
+    ell(at(head, HD, V(0.42, 0.25, 0)), [0.24, 0.05, 0.36], c.band, HD);
+    ell(at(head, HD, V(-0.04, 0.58, 0)), [0.13, 0.13, 0.13], c.pom, HD);
+
+    // 腕とクラブ
+    const S = [-1, 1].map((s) => at(chest, BF, V(0.03, 0.13, s * 0.28)));
+    const glove = (p, col) => ell(p, [0.105, 0.105, 0.105], col);
+    const arm = (a, h) => { const m = mix(a, h, 0.48); limb(a, m, 0.13, 0.12, c.shirt); limb(m, h, 0.085, 0.08, SKIN); };
+    if (cheer) {
+      const up = o.mood === 'happy';
+      for (const i of [0, 1]) {
+        const s = i ? 1 : -1, h = up ? add(S[i], V(0.05, 0.42 + Math.sin(t * 14 + i) * 0.05, s * 0.42)) : add(S[i], V(0.12, -0.4, s * 0.05));
+        arm(S[i], h); glove(h, i ? WHITE : SKIN);
+      }
+      return parts;
+    }
+    // 肩のまん中を軸に、ボールを通る斜めの面の上でふる（うしろ＝-Z へ上げ、+Z へふりぬく）
+    const piv = at(chest, BF, V(0.04, 0.14, 0));
+    const piv0 = V(0.15, 0.98, 0), e1 = norm(sub(V(BALL_X - 0.08, 0.05, 0), piv0)), e2 = V(0, 0, -1);
+    const dir = (a) => add(mul(e1, Math.cos(a)), mul(e2, Math.sin(a)));
+    const ha = putt ? 0.42 * b - 0.5 * ease(0, 1, f) : 2.15 * ease(0, 1, b) - 2.35 * ease(0, 1, f);
+    const cock = putt ? 0 : 0.95 * ease(0.1, 0.9, b) - 0.9 * ease(0.3, 1, f);
+    const L = Math.hypot(...sub(V(BALL_X - 0.08, 0.05, 0), piv0)), R = 0.52;
+    const hand = add(add(mix(piv0, piv, putt ? 0.3 : ease(0, 0.4, Math.max(b, f))), mul(dir(ha), R)), V(0.1 * back + 0.1 * fin, 0, 0));
+    // ふりぬいたあとは、クラブを肩ごしに背中のほうへ
+    const cd = norm(mix(dir(ha + cock), V(-0.85, 0.3, -0.75), putt ? 0 : ease(0.6, 1, f))), tip = add(hand, mul(cd, (L - R) * (1 + 0.3 * Math.max(back, fin) * (putt ? 0 : 1))));
+    arm(S[0], hand); arm(S[1], add(hand, mul(cd, -0.07)));
+    glove(hand, SKIN); glove(add(hand, mul(cd, -0.08)), WHITE);
+    limb(add(hand, mul(cd, -0.16)), tip, 0.024, 0.02, o.shaft ? mix(SHAFT, o.shaft, 0.75) : SHAFT);
+    // ヘッド：ドライバーは丸く大きく、アイアンはうすく、パターは横長
+    const n = cross(e2, e1), toe = norm(add(mul(cd, e1[0]), mul(n, n[0]))), CF = [toe, norm(cross(e2, toe)), e2];
+    parts.tip = add(tip, mul(toe, 0.05));
+    const tint = (c, t) => (o.tint ? mix(c, o.tint, t) : c);
+    if (o.club === 'wood') ell(add(tip, mul(toe, 0.05)), [0.15, 0.085, 0.13], tint(WOOD, 0.85), CF);
+    else if (putt) ell(add(tip, V(0.03, 0, 0)), [0.13, 0.05, 0.05], tint(IRON, 0.5));
+    else ell(add(tip, mul(toe, 0.06)), [0.12, 0.075, 0.045], tint(IRON, 0.7), CF);
+    return parts;
+  }
+
+  // 部品を、奥行きを比べながらドットにする。view：見る向き（モデルの座標）、s：1 ヤードが何ドットか
+  // 返り値の ox, oy は、anchor（モデルの点）が絵のどこに来るか
+  const cv = document.createElement('canvas');
+  // arc：ポーズ {b, f} の列をわたすと、それぞれのクラブの先の場所（anchor から何ドットか）を返す
+  function render(o, colors, view, s, anchor, arc) {
+    const parts = build(o, colors);
+    const d = norm(view), r = norm(cross([0, 1, 0], d)), u = cross(d, r);
+    const P = (p) => [dot(p, r) * s, -dot(p, u) * s, dot(p, d)];
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const e of parts) {
+      e.c = P(e.p); const m = Math.max(...e.r, 0.55 / s); e.R = m * s;
+      if (m > Math.max(...e.r)) e.r = [m, m, m];                         // 細いものも 1 ドットは残す
+      x0 = Math.min(x0, e.c[0] - e.R); x1 = Math.max(x1, e.c[0] + e.R); y0 = Math.min(y0, e.c[1] - e.R); y1 = Math.max(y1, e.c[1] + e.R);
+    }
+    const a = P(anchor);
+    // 基準の点がちょうどドットの境目に来るようにそろえる（動いてもちらつかない）
+    const bx = Math.round(a[0]) - a[0], by = Math.round(a[1]) - a[1];
+    const X0 = Math.floor(x0 + bx) - 2, Y0 = Math.floor(y0 + by) - 2, W = Math.ceil(x1 + bx) + 2 - X0, H = Math.ceil(y1 + by) + 2 - Y0;
+    const Z = new Float32Array(W * H).fill(1e9), C = new Uint8ClampedArray(W * H * 4);
+    const light = norm(add(add(mul(r, -0.45), mul(u, 0.75)), mul(d, -0.6)));
+    for (const e of parts) {
+      const F = e.F, inv = e.r.map((q) => 1 / q);
+      const D = F.map((ax, i) => dot(ax, d) * inv[i]), RX = F.map((ax, i) => dot(ax, r) * inv[i]), UX = F.map((ax, i) => dot(ax, u) * inv[i]);
+      const A = dot(D, D), cx = e.c[0] + bx - X0, cy = e.c[1] + by - Y0;
+      for (let y = Math.max(0, Math.floor(cy - e.R)); y <= Math.min(H - 1, cy + e.R); y++) for (let x = Math.max(0, Math.floor(cx - e.R)); x <= Math.min(W - 1, cx + e.R); x++) {
+        const px = (x + 0.5 - cx) / s, py = -(y + 0.5 - cy) / s;
+        const q0 = [RX[0] * px + UX[0] * py, RX[1] * px + UX[1] * py, RX[2] * px + UX[2] * py];
+        const B = dot(q0, D), disc = B * B - A * (dot(q0, q0) - 1);
+        if (disc < 0) continue;
+        const t = (-B - Math.sqrt(disc)) / A, z = e.c[2] + t, k = y * W + x;
+        if (z >= Z[k]) continue;
+        const q = add(q0, mul(D, t)), col = typeof e.col === 'function' ? e.col(q) : e.col;
+        if (!col) continue;
+        const n = norm(add(add(mul(F[0], q[0] * inv[0]), mul(F[1], q[1] * inv[1])), mul(F[2], q[2] * inv[2])));
+        const l = dot(n, light), m = col === EYE || col === CHEEK ? 1 : l > 0.78 ? 1.08 : l > 0.12 ? 1 : l > -0.3 ? 0.84 : 0.72;
+        Z[k] = z; C[k * 4] = col[0] * m; C[k * 4 + 1] = col[1] * (m < 1 ? m * 0.97 : m); C[k * 4 + 2] = col[2] * (m < 1 ? m * 1.04 : m); C[k * 4 + 3] = 255;
+      }
+    }
+    // ふちどり：外側は 1 ドット足す。体の中は、手前の部品との段差に影をつける
+    const src = new Uint8ClampedArray(C);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const k = y * W + x;
+      let near = 1e9;
+      if (x > 0) near = Math.min(near, Z[k - 1]); if (x < W - 1) near = Math.min(near, Z[k + 1]);
+      if (y > 0) near = Math.min(near, Z[k - W]); if (y < H - 1) near = Math.min(near, Z[k + W]);
+      if (!src[k * 4 + 3]) { if (near < 1e8) { C[k * 4] = OUT[0]; C[k * 4 + 1] = OUT[1]; C[k * 4 + 2] = OUT[2]; C[k * 4 + 3] = 255; } }
+      else if (s > 18 && Z[k] - near > 0.16) for (let i = 0; i < 3; i++) C[k * 4 + i] = src[k * 4 + i] * 0.62;
+    }
+    cv.width = W; cv.height = H;
+    cv.getContext('2d').putImageData(new ImageData(C, W, H), 0, 0);
+    const pts = arc && arc.map((q) => { const p = P(build({ ...o, ...q }, colors).tip); return [p[0] - a[0], p[1] - a[1]]; });
+    return { cv, ox: Math.round(a[0]) - X0, oy: Math.round(a[1]) - Y0, arc: pts };
+  }
+  return { render, BALL_X, HEIGHT };
+})();
+
+</script>
+<script>
+'use strict';
+// ひだまりゴルフ：9 ホール回るゴルフゲーム。「かんたん」は針を金色で止めるだけ、「じっくり」は 3 回押し。
 (function () {
   const canvas = document.getElementById('screen');
   const mainCtx = canvas.getContext('2d');
@@ -573,6 +839,11 @@ window.Golf3D = (function () {
   const $hole = $('hole'), $par = $('par'), $strokes = $('strokes'), $total = $('total');
   const $clubName = $('clubName'), $clubDist = $('clubDist');
   const $shot = $('shot'), $sound = $('sound');
+
+  // 押せない見た目にする。disabled にすると iPhone ではタップの処理が届かず、
+  // 続けて押したときにダブルタップの拡大が起きるので、aria-disabled だけを使う（押されたかは各処理で確かめる）
+  const setOff = (el, off) => { if (off) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); };
+  const isOff = (el) => el.getAttribute('aria-disabled') === 'true';
 
   // ---- 設定 ----
   const PX = 3;           // コース画像の 1 ヤードあたりのピクセル数
@@ -604,19 +875,30 @@ window.Golf3D = (function () {
     { name: '池', shot: 999, putt: 999, rest: 0, err: 1 },
   ];
   // クラブセット
-  //   dist: 飛距離  curve: ねらって曲げる大きさ  hmul: 高い球・低い球の差  just: ジャストの帯の幅
-  //   miss: インパクトのずれによる曲がり  keep: 落ちてからの転がり
+  //   dist: 飛距離  curve: ねらって曲げる大きさ  hmul: 高い球・低い球の差  just: 金色・ジャストの帯の幅
+  //   miss: インパクトのずれによる曲がり  keep: 落ちてからの転がり  back / top: 強いスピンで戻る・走る速さ
+  //   combo: 何連続でスーパーショットか  sup: そのときの飛距離  near: ピンをねらうときのばらつき
+  //   tough: ラフ・バンカーでも金色がせまくならない  easySpin: 1 回押すだけで強いスピン
+  //   col: 色  trail: 軌道の形  fx: インパクトの絵の大きさ  stat: 画面の目もり（飛距離・曲げ・スピン・金色）
+  const BASE = { dist: 1, curve: 1, hmul: 1, just: 1, miss: 1, keep: 1, back: 1, top: 1, combo: 3, sup: 1.15, near: 1, fx: 1 };
   const SETS = {
-    standard: { name: 'バランス', desc: 'くせのない標準セット', dist: 1, curve: 1, hmul: 1, just: 1, miss: 1, keep: 1 },
-    power: { name: 'パワー', desc: '飛距離 +10%・よく転がる。曲げはほとんどきかず、ジャストの帯がせまい', dist: 1.1, curve: 0.35, hmul: 0.55, just: 0.7, miss: 1, keep: 1.15 },
-    tech: { name: '技巧派', desc: '飛距離 -10%。大きく曲げられ高さも自在、ジャストの帯が広くミスも曲がりにくい', dist: 0.9, curve: 1.9, hmul: 1.4, just: 1.6, miss: 0.7, keep: 0.85 },
-    spin: { name: 'スピン', desc: '飛距離 -4%。スピンがよくかかり、グリーンでピタッと止まる', dist: 0.96, curve: 1.2, hmul: 1.1, just: 1, miss: 1, keep: 0.5 },
+    standard: { ...BASE, name: 'バランス', col: [110, 220, 110], stat: [3, 3, 3, 3], combo: 2,
+      skill: 'のりのり', desc: '2 連続パーフェクトで、もうスーパーショット（ほかは 3 連続）', desc2: 'くせがなく、どんなコースでも同じように打てる' },
+    power: { ...BASE, name: 'パワー', col: [255, 96, 64], stat: [5, 1, 2, 1], trail: 'thick', fx: 1.3,
+      dist: 1.18, curve: 0.3, hmul: 0.5, just: 0.68, keep: 1.35, back: 0.6, top: 1.35, sup: 1.25,
+      skill: 'かっとばし', desc: 'とにかく飛んで、よく転がる。スーパーショットは 25% 増し。金色はせまい', desc2: 'とにかく飛んで、よく転がる。曲げられず、白い帯はせまい' },
+    tech: { ...BASE, name: '技巧派', col: [90, 180, 255], stat: [1, 5, 3, 5], trail: 'star',
+      dist: 0.88, curve: 2.3, hmul: 1.5, just: 1.6, miss: 0.5, keep: 0.85, tough: true,
+      skill: 'どこからでも', desc: 'ラフやバンカーでも金色がせまくならない。ぐいっと大きく曲がる。飛ばない', desc2: 'ラフやバンカーでもミスが大きくならない。ぐいっと大きく曲がる。飛ばない' },
+    spin: { ...BASE, name: 'スピン', col: [205, 130, 255], stat: [2, 3, 5, 3], trail: 'coil',
+      dist: 0.94, curve: 1.2, hmul: 1.1, keep: 0.4, back: 1.45, near: 0.65, easySpin: true,
+      skill: 'ギュルギュル', desc: '▲▼を 1 回押すだけで強いスピン。戻りは 2 倍で、ピンのそばにピタッと止まる', desc2: '▲▼を 1 回押すだけで強いスピン。戻りは 2 倍で、グリーンでピタッと止まる' },
   };
   let SET = SETS.standard;
   const justW = () => JUST * SET.just;
   const SWINGS = {
-    easy: { name: 'かんたん（2回押し）' },
-    normal: { name: 'ふつう（3回押し）' },
+    simple: { name: 'かんたん', desc: '針を金色で止めるだけ。向きとクラブはキャディにおまかせ' },
+    normal: { name: 'じっくり', desc: '向き・クラブ・球すじ・風を自分で考える 3 回押し' },
   };
   const WINDS = {
     none: { name: 'なし', min: 0, max: 0 },
@@ -712,22 +994,46 @@ window.Golf3D = (function () {
     set(k, v) { try { localStorage.setItem('golf.' + k, String(v)); } catch (e) { /* 保存できなくても遊べる */ } },
     del(k) { try { localStorage.removeItem('golf.' + k); } catch (e) { /* なにもしない */ } },
   };
-  const opts = { swing: 'normal', wind: 'normal', course: 'hidamari', set: 'standard' };
+  const opts = { swing: 'simple', wind: 'normal', course: 'hidamari', set: 'standard' };
   for (const [k, table] of [['swing', SWINGS], ['wind', WINDS], ['course', COURSES], ['set', SETS]]) {
     const v = store.get(k, opts[k]);
     if (table[v]) opts[k] = v;
   }
   useCourse(opts.course);
   SET = SETS[opts.set];
-  const bestKey = () => `best.${opts.course === 'hidamari' ? '' : opts.course + '.'}${opts.set === 'standard' ? '' : opts.set + '.'}${opts.swing}.${opts.wind}`;
+  const simple = () => opts.swing === 'simple';
+  const windKey = () => (simple() ? 'none' : opts.wind);   // かんたんでは風なし
+  const bestKey = () => `best.${opts.course === 'hidamari' ? '' : opts.course + '.'}${opts.set === 'standard' ? '' : opts.set + '.'}${opts.swing}.${windKey()}`;
   const getBest = () => { const v = parseInt(store.get(bestKey(), ''), 10); return v > 0 ? v : 0; };
   function loadSave() {
     try {
       const s = JSON.parse(store.get('save', 'null'));
+      if (s && s.swing === 'easy') s.swing = 'simple';   // むかしの 2 回押し
       if (s && Array.isArray(s.scores) && s.scores.length > 0 && SWINGS[s.swing] && WINDS[s.wind] && COURSES[s.course || 'hidamari'] && s.scores.length < COURSES[s.course || 'hidamari'].holes.length) return s;
     } catch (e) { /* こわれていたら無視 */ }
     return null;
   }
+
+  // ---- スター（ホールごとに 3 つ。1：パー以内、2：バーディー以上、4：コース上のスター） ----
+  function starsOf(k) {
+    try { const a = JSON.parse(store.get('stars.' + k, '[]')); if (Array.isArray(a)) return COURSES[k].holes.map((_, i) => a[i] & 7); } catch (e) { /* こわれていたら 0 から */ }
+    return COURSES[k].holes.map(() => 0);
+  }
+  const bits = (v) => (v & 1) + (v >> 1 & 1) + (v >> 2 & 1);
+  const starSum = (k) => starsOf(k).reduce((a, v) => a + bits(v), 0);
+  const starTotal = () => Object.keys(COURSES).reduce((a, k) => a + starSum(k), 0);
+  function addStars(k, i, v) { const a = starsOf(k); a[i] |= v; store.set('stars.' + k, JSON.stringify(a)); }
+  // スターの数でふえる服（need 個で着られる。trail は球の尾の色）
+  const OUTFITS = [
+    { name: 'ひだまり', need: 0, shirt: [232, 84, 66], pants: [56, 78, 150], cap: [255, 255, 255], band: [232, 84, 66], pom: [232, 84, 66], shoe: [255, 255, 255], trail: '255,255,255' },
+    { name: 'わかば', need: 5, shirt: [92, 196, 104], pants: [246, 240, 222], cap: [70, 158, 84], band: [255, 224, 110], pom: [255, 224, 110], shoe: [150, 96, 56], trail: '150,255,160' },
+    { name: 'あおぞら', need: 12, shirt: [86, 176, 246], pants: [255, 255, 255], cap: [255, 255, 255], band: [48, 116, 214], pom: [86, 176, 246], shoe: [48, 116, 214], trail: '140,215,255' },
+    { name: 'さくら', need: 20, shirt: [255, 160, 196], pants: [255, 250, 250], cap: [255, 196, 218], band: [240, 104, 156], pom: [255, 255, 255], shoe: [240, 104, 156], trail: '255,170,210' },
+    { name: 'よぞら', need: 30, shirt: [104, 88, 190], pants: [58, 54, 96], cap: [58, 54, 120], band: [255, 214, 90], pom: [255, 214, 90], shoe: [255, 255, 255], trail: '190,160,255' },
+    { name: 'おうごん', need: 42, shirt: [255, 206, 74], pants: [150, 84, 44], cap: [255, 226, 120], band: [214, 60, 52], pom: [255, 255, 255], shoe: [214, 60, 52], trail: '255,215,70' },
+  ];
+  let outfit = parseInt(store.get('outfit', '0'), 10) || 0;
+  if (!OUTFITS[outfit] || OUTFITS[outfit].need > starTotal()) outfit = 0;
 
   // ---- 音 ----
   let muted = store.get('muted', '0') === '1';
@@ -765,8 +1071,15 @@ window.Golf3D = (function () {
   }
   const sfx = {
     tick() { tone(880, 0.03, 'square', 0.03); },
-    hit(p) { noise(0.12, 0.25, 2500, 0, 1.5); tone(1400 + p * 400, 0.05, 'triangle', 0.08); },
+    // 長いクラブは低くて重い音、短いクラブは高くて軽い音
+    hit(p, ci = 3) { noise(0.12 + (ci < 2 ? 0.1 : 0), 0.25, 1500 + ci * 420, 0, 1.5); tone(1000 + ci * 170 + p * 300, 0.05, 'triangle', 0.08); if (ci < 2) tone(170, 0.16, 'triangle', 0.12, -100); if (ci === 2 || ci === 4) tone(2300 + ci * 200, 0.16, 'triangle', 0.05, 0, 0.02); },
     putt() { tone(700, 0.05, 'triangle', 0.08); },
+    perfect(n) { const b = 1 + Math.min(n, 4) * 0.12; [1047, 1319, 1568].forEach((f, i) => tone(f * b, 0.12, 'triangle', 0.09, 0, i * 0.05)); },
+    good() { tone(988, 0.08, 'triangle', 0.07); },
+    miss() { tone(260, 0.14, 'triangle', 0.08, -90); },
+    charge() { for (let i = 0; i < 7; i++) tone(320 + i * 95, 0.05, 'sawtooth', 0.025, 60, i * 0.058); noise(0.42, 0.07, 2600, 0, 2); },
+    dash(d) { noise(0.2, 0.16, d > 0 ? 1400 : 2200, 0, 0.8); tone(d > 0 ? 900 : 420, 0.18, 'triangle', 0.08, d > 0 ? -500 : 600); },
+    star() { [1319, 1568, 2093, 2637].forEach((f, i) => tone(f, 0.12, 'square', 0.05, 0, i * 0.06)); },
     just() { tone(1320, 0.08, 'triangle', 0.07, 0, 0.02); tone(1760, 0.1, 'triangle', 0.06, 0, 0.08); },
     land(v) { noise(0.08, Math.min(0.25, 0.05 + v * 0.004), 300); },
     sand() { noise(0.25, 0.2, 900, 0, 0.5); },
@@ -838,6 +1151,29 @@ window.Golf3D = (function () {
     h.pin = bestPin || { x: h.gc.x, y: h.gc.y };
     renderCourse(h);
     return h;
+  }
+
+  // コース上のスターの候補：ショートはグリーンのピンから遠い側、ほかは 1 打目でとどくフェアウェイの、ハザードに近いところ
+  function starSpots(h) {
+    const c = [];
+    if (h.par === 3) {
+      for (let k = 0; k < 16; k++) for (const q of [0.6, 0.4]) {
+        const a = h.seed + k * 0.3927, x = h.gc.x + Math.cos(a) * h.gr * q, y = h.gc.y + Math.sin(a) * h.gr * q;
+        if (terrainAt(h, x, y) === GREEN) c.push({ x, y, r: 4, got: false, sc: dist(x, y, h.pin.x, h.pin.y) });
+      }
+    } else {
+      for (let s = 115; s <= 215; s += 5) {
+        const g = h.segs.find((q) => s <= q.s0 + q.len) || h.segs[h.segs.length - 1], t = s - g.s0;
+        for (const side of [-0.8, -0.55, 0.55, 0.8]) {
+          const o = side * fwHalf(h, s), x = g.ax + g.dx * t - g.dy * o, y = g.ay + g.dy * t + g.dx * o;
+          if (terrainAt(h, x, y) !== FAIRWAY || h.trees.some((q) => dist(x, y, q.x, q.y) < q.r + 8)) continue;
+          let sc = s >= 165 ? 4 : 0;
+          for (let k = 0; k < 16; k++) for (const r of [9, 16]) { const q = terrainAt(h, x + Math.cos(k * 0.3927) * r, y + Math.sin(k * 0.3927) * r); if (q === BUNKER || q === WATER) sc += r < 10 ? 0.4 : 1; if (q === OB) sc -= 0.5; }
+          c.push({ x, y, r: 6.5, got: false, sc });
+        }
+      }
+    }
+    return c.sort((p, q) => q.sc - p.sc);
   }
 
   // ---- 起伏（アンジュレーション） ----
@@ -1100,7 +1436,11 @@ window.Golf3D = (function () {
   let popups = [], particles = [], trail = [];
   let lastShot = null;   // 結果表示用
 
+  let single = false;    // 1 ホールだけ遊ぶとき true
+  let starAtStart = 0;   // ホールを始めたときに持っていたスター
+  function playHole(i) { single = true; holeIdx = i; scores = []; streak = 0; startHole(); }
   function newRound(save) {
+    single = false; streak = 0;
     if (save) { holeIdx = save.scores.length; scores = save.scores.slice(); }
     else { holeIdx = 0; scores = []; store.del('save'); }
     startHole();
@@ -1110,14 +1450,17 @@ window.Golf3D = (function () {
     H = prepHole(holeIdx);
     strokes = 0;
     cam3.lift = 0;
-    const wt = WINDS[opts.wind];
+    const wt = WINDS[windKey()];
+    starAtStart = starsOf(opts.course)[holeIdx];
     const v = wt.max ? Math.round(wt.min + rnd() * (wt.max - wt.min)) : 0;
     const a = rnd() * Math.PI * 2;
     wind = { v, a, x: Math.cos(a) * v * WIND_K, y: Math.sin(a) * v * WIND_K };
     ball = { x: H.tee.x, y: H.tee.y, z: 0, vx: 0, vy: 0, vz: 0 };
     lie = TEE;
-    trail = []; particles = []; popups = [];
+    trail = []; particles = []; popups = []; impact = null; hitStop = shake = 0;
     state = 'intro'; introT = 0;
+    spin = { c: 0, h: 0 };
+    H.star = starSpots(H).find((q) => starPlan(q)) || null;   // ティーから安全にとどくところに置く
     fitView(H.view, 1);
     cam = { ...camT };
     prepareAim();
@@ -1126,6 +1469,8 @@ window.Golf3D = (function () {
 
   function prepareAim() {
     lie = terrainAt(H, ball.x, ball.y);
+    ff = false;
+    if (simple()) { planShots(); return; }
     const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
     // クラブを自動で選ぶ
     if (lie === GREEN || (d < 22 && dist(ball.x, ball.y, H.gc.x, H.gc.y) < H.gr + 4 && (lie === FAIRWAY || lie === TEE))) club = PT;
@@ -1196,16 +1541,25 @@ window.Golf3D = (function () {
   }
   function updateClub() {
     const c = CLUBS[club];
+    document.body.classList.toggle('simple', simple());
+    document.body.style.setProperty('--club', rgba(CLUB_FX[club].col));
+    if (simple()) {
+      const p = plan();
+      $planName.textContent = p ? p.name : '';
+      $planDist.textContent = p ? (p.putt ? `パター ${p.d.toFixed(1)}y` : `${c.name} ${yd(p.d)}`) : '';
+      setOff($planBtn, state !== 'aim' || plans.length < 2);
+      $planBtn.classList.toggle('one', plans.length < 2);
+      $planNo.textContent = plans.length > 1 ? `ねらいを変える ${planIdx < 0 ? '・' : planIdx + 1}/${plans.length}` : 'ねらい';
+    }
     $clubName.textContent = c.name;
     $clubDist.textContent = c.putter ? `最大 ${putMax}y` : `${c.id} ${yd(carryOf(club))}`;
     const can = state === 'aim';
-    $('clubPrev').disabled = $('clubNext').disabled = $('aimL').disabled = $('aimR').disabled = !can;
-    $shot.disabled = !(state === 'aim' || state === 'swing');
-    $spinBtn.classList.toggle('hidden', c.putter || !(state === 'aim' || state === 'swing'));
-    $spinBtn.disabled = state !== 'aim';
-    if (state !== 'aim' || c.putter) closeSpin();
+    for (const id of ['clubPrev', 'clubNext', 'aimL', 'aimR']) setOff($(id), !can);
+    setOff($shot, !(state === 'aim' || state === 'swing' || (state === 'fly' && simple())));
+    $spin.classList.toggle('hidden', !!c.putter || !(state === 'aim' || state === 'swing'));
+    $spin.classList.toggle('dim', state !== 'aim');
     $shot.classList.toggle('swing', state === 'swing');
-    $shot.textContent = state === 'swing' ? (swing && swing.phase === 'down' ? (swing.back ? 'インパクト!' : '戻りを待つ…') : 'パワー決定') : 'ショット';
+    $shot.textContent = simple() ? (state === 'swing' ? '止める!' : state === 'fly' ? '早送り ▶▶' : c.putter ? 'パット' : 'ショット') : state === 'swing' ? (swing && swing.phase === 'down' ? (swing.back ? 'インパクト!' : '戻りを待つ…') : 'パワー決定') : 'ショット';
   }
   function updateHud() {
     $hole.textContent = `${holeIdx + 1}/${HOLES}`;
@@ -1221,10 +1575,284 @@ window.Golf3D = (function () {
     return r;
   }
 
+  // ---- かんたん操作 ----
+  // キャディがねらいの候補を用意し、プレーヤーは針を金色で止めるだけ。
+  // 針は 0〜1 を行ったり来たりする。GT がねらいどおりの強さ（どのクラブでも同じ場所）
+  const GT = 0.78, STEP = 1 / 200;
+  const $planBtn = $('planBtn'), $planName = $('planName'), $planDist = $('planDist'), $planNo = $('planNo');
+  let plans = [], planIdx = 0, custom = null;   // planIdx が -1 のときは自分で決めたねらい（custom）
+  let streak = 0;        // 連続パーフェクト。3 で次のショットがスーパーショット
+  let superOn = false;   // いま飛んでいる球がスーパーショット
+  let ff = false, physT = 0, flash = 0;
+  let shotsMade = parseInt(store.get('shots', '0'), 10) || 0;   // はじめの数打は針をゆっくりに
+  // 難しさ：金色の幅（ゲージの長さに対する片側の割合。near：60y、far：230y）と、パーフェクトのときのばらつき（ヤード＋距離の割合）、
+  // 金色を外したときの強さのずれ（miss）と左右のずれ（side）
+  const ZONE = { near: 0.04, far: 0.026, putt: 0.058, puttMin: 0.015, err: 4, errK: 0.085, miss: 1.7, side: 1.2 };
+  const plan = () => (planIdx < 0 ? custom : plans[planIdx]);
+  const superReady = () => streak >= SET.combo;
+  const needleSpeed = () => 0.95 * (opts.course === 'arashi' ? 1.12 : 1) * (club === PT ? 0.9 : 1) * Math.min(1, 0.6 + shotsMade * 0.1);
+
+  // 本番と同じ計算で、球がどうなるかを先に調べる
+  function ghost(v, o) {
+    const b = { x: ball.x, y: ball.y, z: v.vz ? 0.01 : 0, ...v, ghost: true, first: true, putt: false, club, ...o };
+    const track = o && o.track;
+    for (let i = 0; i < 6000; i++) {
+      stepBall(b, STEP);
+      if (track) track(b, i);
+      if (b.end || (!(b.hold > 0) && b.z <= 0 && b.vz <= 0 && Math.hypot(b.vx, b.vy) < 0.06)) break;
+    }
+    b.lie = b.end === 'water' ? WATER : b.end === 'ob' ? OB : terrainAt(H, b.x, b.y);
+    return b;
+  }
+  const bad = (g) => g.lie === WATER || g.lie === OB || g.tree;
+  const flyDist = (p) => { const l = predict(p).land; return dist(ball.x, ball.y, l.x, l.y); };
+  const fullMul = () => (superReady() ? SET.sup : 1);
+  // (tx, ty) に落とすクラブと強さを決める（club と aim を書きかえる）。とどかなければ、とどく所まで
+  function solve(tx, ty, mul) {
+    const d = dist(ball.x, ball.y, tx, ty);
+    aim = Math.atan2(ty - ball.y, tx - ball.x);
+    let long = -1, longC = 0, pick = -1;
+    for (let i = PT - 1; i >= 0; i--) {
+      if (i === 0 && lie !== TEE) continue;
+      club = i;
+      const c = flyDist(1);
+      if (c > longC) { longC = c; long = i; }
+      if (c >= d) { pick = i; break; }
+    }
+    club = pick >= 0 ? pick : long;
+    let lo = 0.01, hi = pick >= 0 ? 1 : mul;
+    if (flyDist(hi) <= d) return hi;
+    for (let k = 0; k < 13; k++) { const m = (lo + hi) / 2; if (flyDist(m) < d) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+  // 曲げるぶん向きをずらして、(tx, ty) の方向に落ちるようにする
+  function bendAim(tx, ty, power) {
+    if (!spin.c) return;
+    const want = Math.atan2(ty - ball.y, tx - ball.x);
+    for (let k = 0; k < 2; k++) { const l = predict(power).land; aim += angDiff(want, Math.atan2(l.y - ball.y, l.x - ball.x)); }
+  }
+  function makePlan(name, kind, tx, ty, mul = fullMul()) {
+    const power = solve(tx, ty, mul);
+    bendAim(tx, ty, power);
+    const pr = predict(power), L = pr.land;
+    return { name, kind, club, aim, power, spin: { ...spin }, dir: Math.atan2(ty - ball.y, tx - ball.x), tx, ty, pts: pr.pts, x: L.x, y: L.y, d: dist(ball.x, ball.y, L.x, L.y), over: power > fullMul() + 0.001 };
+  }
+  // プランどおりに（ratio 倍の強さで）打ったらどこで止まるか
+  function tryPlan(p, ratio = 1) { club = p.club; aim = p.aim; spin = { ...p.spin }; return ghost(launch(p.power * ratio, 0)); }
+  function usePlan(i) {
+    planIdx = i;
+    const p = plan();
+    club = p.club; aim = p.aim; spin = p.spin ? { ...p.spin } : { c: 0, h: 0 };
+    updateClub(); drawSpin();
+  }
+
+  function planShots(sp = { c: 0, h: 0 }) {
+    spin = { ...sp }; custom = null; plans = [];
+    const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+    if (lie === GREEN || (d < 22 && dist(ball.x, ball.y, H.gc.x, H.gc.y) < H.gr + 4 && (lie === FAIRWAY || lie === TEE))) {
+      plans = [planPutt()]; usePlan(0); return;
+    }
+    const left = (g) => dist(g.x, g.y, H.pin.x, H.pin.y);
+    const safe = (p) => !bad(tryPlan(p, 0.94)) && !bad(tryPlan(p, 1.05));
+    // ピン：転がる分をひいて、止まる所がピンに近くなるように落とす
+    const toPin = (mul) => {
+      let tx = H.pin.x, ty = H.pin.y, best = null, bs = Infinity;
+      for (let k = 0; k < 5; k++) {
+        const p = makePlan('ピン', 'pin', tx, ty, mul), g = tryPlan(p), sc = left(g) + (bad(g) ? 200 : 0);
+        if (sc < bs) { bs = sc; best = p; p.res = g; }
+        if (left(g) < 0.8) break;
+        tx += (H.pin.x - g.x) * 0.9; ty += (H.pin.y - g.y) * 0.9;
+      }
+      return best && !bad(best.res) && bs < Math.max(9, d * 0.12) ? best : null;
+    };
+    let pin = toPin(fullMul()), run = null;
+    if (pin && pin.d < d * 0.8 && d > 60) { run = pin; pin = null; }   // 坂を長く転がして乗せるのは「せめる」
+    // 木がじゃまなときは、高い球や曲げる球でピンをねらえないかさがす
+    if (!pin && !run && !sp.c && !sp.h && tryPlan(makePlan('', 'pin', H.pin.x, H.pin.y)).tree) {
+      for (const [c, h] of [[0, 0.5], [0, 1], [-0.5, 0], [0.5, 0], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, -1]]) {
+        spin = { c, h };
+        const q = toPin(fullMul());
+        if (q) { q.name = 'ピン・' + (c ? (c < 0 ? '左' : '右') + '曲げ' : '') + (h ? (h > 0 ? '高く' : '低く') : ''); pin = q; break; }
+      }
+    }
+    let main = pin && safe(pin) ? pin : null;
+    spin = { ...sp };
+    if (!main) {
+      // 刻む：フェアウェイの真ん中で、少しずれても池や OB にならない、いちばん遠いところ
+      solve(H.pin.x, H.pin.y, 1);
+      const reach = 1.02 * Math.max(...CLUBS.slice(0, PT).map((_, i) => { if (i === 0 && lie !== TEE) return 0; club = i; return flyDist(fullMul()); }));
+      const spots = [];
+      for (let s = pathInfo(H, ball.x, ball.y).s + 15; s < H.total - H.gr; s += 8) { const q = pointAlong(s); if (dist(ball.x, ball.y, q.x, q.y) <= reach) spots.push(q); }
+      let second = null;
+      for (const q of spots.reverse()) {
+        const p = makePlan('フェアウェイ', 'safe', q.x, q.y), g = tryPlan(p);
+        if (bad(g)) continue;
+        p.res = g;
+        if (!second) second = p;
+        if (g.lie === FAIRWAY && safe(p)) { main = p; break; }
+      }
+      main = main || pin || second;
+    }
+    // どうしても見つからないとき（木のうしろなど）は、まわりを広くさがす
+    if (!main) {
+      const a0 = Math.atan2(H.pin.y - ball.y, H.pin.x - ball.x);
+      let bs = Infinity;
+      for (let k = 0; k < 24; k++) for (const r of [30, 70, 130]) {
+        const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.13;
+        const p = makePlan('出すだけ', 'safe', ball.x + Math.cos(a) * r, ball.y + Math.sin(a) * r), g = tryPlan(p);
+        const sc = left(g) + (bad(g) ? 1000 : 0) + (g.lie === BUNKER ? 40 : 0);
+        if (sc < bs) { bs = sc; main = p; p.res = g; }
+      }
+    }
+    plans.push(main);
+    if (pin && main !== pin) { if (pin.name === 'ピン') pin.name = 'ピン（きけん）'; plans.push(pin); }
+    // せめる：いっぱいに振って（金色がせまい）、ピンにいちばん近づくところ
+    if (!pin) {
+      const mul = fullMul() * 1.08, a0 = Math.atan2(H.pin.y - ball.y, H.pin.x - ball.x);
+      let best = run || toPin(mul), bs = best ? left(best.res) : Infinity;
+      if (!best) for (let k = -10; k <= 10; k++) {
+        const a = a0 + k * 0.07, p = makePlan('せめる', 'attack', ball.x + Math.cos(a) * 400, ball.y + Math.sin(a) * 400, mul), g = tryPlan(p);
+        if (bad(g) || g.lie === BUNKER) continue;
+        const sc = left(g) + (g.lie === ROUGH ? 12 : 0);
+        if (sc < bs) { bs = sc; best = p; p.res = g; }
+      }
+      if (best && bs < left(main.res) - 10) { best.name = best.kind === 'pin' ? 'ピンをせめる' : 'せめる'; best.kind = 'attack'; plans.push(best); }
+    }
+    // スター
+    if (H.star && !H.star.got && left(H.star) < d - 5) {
+      const p = starPlan(H.star);
+      if (p) plans.push(p);
+    }
+    usePlan(0);
+  }
+  function starPlan(S) {
+    const p = makePlan('★ スター', 'star', S.x, S.y);
+    return dist(p.x, p.y, S.x, S.y) < 3 && !bad(p.res = tryPlan(p)) ? p : null;
+  }
+
+  // パット：傾きを読んで、カップに入る向きと強さを見つける
+  function planPutt() {
+    club = PT;
+    const px = H.pin.x, py = H.pin.y, sx = ball.x, sy = ball.y, d = Math.max(0.3, dist(sx, sy, px, py));
+    const a0 = Math.atan2(py - sy, px - sx), dec = LIE[lie].putt;
+    let a = a0, v2 = 2 * dec * d + 5, best = null, bs = Infinity;
+    for (let k = 0; k < 24; k++) {
+      const v = Math.sqrt(v2);
+      let m = Infinity, at = null;
+      const pts = [];
+      ghost({ vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 0, cx: 0, cy: 0, km: 1, wm: 1 }, { putt: true, noCup: true, track(b, i) {
+        const q = dist(b.x, b.y, px, py);
+        if (q < m) { m = q; at = { x: b.x, y: b.y, s: Math.hypot(b.vx, b.vy) }; if (i % 6 === 0) pts.push({ x: b.x, y: b.y, z: 0 }); }
+      } });
+      const sc = m + Math.abs(at.s - 2.4) * 0.05;
+      if (sc < bs) { bs = sc; best = { a, v, pts }; }
+      if (m < 0.03 && Math.abs(at.s - 2.4) < 0.15) break;
+      a += clamp(angDiff(a0, Math.atan2(at.y - sy, at.x - sx)), -0.3, 0.3);
+      v2 = Math.max(1, v2 + clamp((5.76 - at.s * at.s) + 2 * dec * m, -15, 15) * 0.8);
+    }
+    best.pts.push({ x: px, y: py, z: 0 });
+    return { name: 'カップ', kind: 'putt', putt: true, club: PT, aim: best.a, v: best.v, pts: best.pts, x: px, y: py, d, over: false };
+  }
+
+  // 金色の幅（GT からの片側）。長い距離・悪いライ・せめるほどせまい。連続パーフェクトで広がる
+  function zone() {
+    const p = plan();
+    let w;
+    if (p.putt) w = clamp(ZONE.putt - p.d * 0.0035, ZONE.puttMin, 0.055);
+    else {
+      w = ZONE.near + (ZONE.far - ZONE.near) * clamp((p.d - 60) / 170, 0, 1);
+      if (!SET.tough) w *= lie === ROUGH ? 0.78 : lie === BUNKER ? 0.65 : 1;
+      if (p.kind === 'attack') w *= 0.75;
+      w *= SET.just;
+    }
+    w *= 1 + 0.12 * Math.min(streak, 3);
+    return { w, good: w * 2.4 + 0.02 };
+  }
+  // 針を止めた場所から、ショットの出来を決める。f は左右のずれ（飛距離に対する割合。負が左）
+  function judge(g) {
+    const p = plan(), z = zone(), e = g - GT, ae = Math.abs(e);
+    if (ae <= z.w) {
+      if (p.putt) return { v: 'perfect', r: 1, f: 0 };
+      // パーフェクトでも、ピンをねらうときは少しばらつく（毎回べったりだとパットがなくなる）
+      const err = (p.kind === 'pin' ? SET.near : 0.4) * (ZONE.err + p.d * ZONE.errK) / Math.max(8, p.d);
+      return { v: 'perfect', r: 1 + gauss() * err, f: gauss() * err * 0.8 };
+    }
+    const k = ZONE.miss * (1 + 14 / Math.max(10, p.d));   // 短い寄せほど、ずれの割合が大きい
+    const r = p.putt ? Math.max(0.05, g / GT) : e < 0 ? Math.max(0.05, 1 + e * k) : 1 + Math.min(p.d > 60 ? 0.15 : 0.5, e * k * 0.7);
+    return { v: ae <= z.good ? 'good' : e < 0 ? 'early' : 'late', r, f: Math.sign(e) * Math.min(0.22, (ae - z.w) * ZONE.side) };
+  }
+  function simplePress() {
+    if (state === 'aim') {
+      swing = { phase: 'osc', g: 0, dir: 1, t: 0, power: 0 };
+      state = 'swing'; sfx.tick(); updateClub(); return;
+    }
+    if (state !== 'swing' || swing.phase !== 'osc' || swing.t < 0.2) return;   // 押しまちがい（二度押し）は無視
+    const res = judge(swing.g), p = plan();
+    if (res.v === 'perfect' && !p.putt) {
+      // パーフェクトなら、ばらつきのせいで池や OB に入ることはない
+      const { power, acc } = shotOf(res);
+      if (bad(ghost(launch(power, acc)))) { res.r = 1; res.f = 0; }
+    }
+    swing.res = res; swing.power = swing.g;
+    superOn = superReady() && !p.putt;
+    if (res.v === 'perfect') {
+      if (superOn) streak = 0; else if (!p.putt || p.d > 1.5) streak = Math.min(SET.combo, streak + 1);
+      flash = 1; sfx.perfect(streak);
+      popup(superOn ? 'スーパーショット!!' : 'パーフェクト!', '#ffe066', 1.2);
+      if (superReady()) popup('次はスーパーショット!', '#ffb050', 1.5, 28);
+      else if (streak === 2) popup('2連続!', '#ffd080', 1.2, 28);
+    } else {
+      if (superOn || res.v !== 'good') streak = 0;
+      if (res.v === 'good') { sfx.good(); popup(p.putt ? 'おしい?' : 'ナイスショット', '#c8ff9a', 1); }
+      else { sfx.miss(); popup(res.v === 'early' ? '早い… よわめ' : '遅い… つよめ', '#ffb0a0', 1.1); }
+    }
+    shotsMade++; store.set('shots', shotsMade);
+    strike(0);
+  }
+  function simpleShoot(res) {
+    const p = plan();
+    if (p.putt) { aim += res.f; shoot(1, 0, false, { v: p.v * Math.sqrt(res.r) }); return; }
+    const { power, acc } = shotOf(res);
+    shoot(power, acc, false, { v: 0 });
+  }
+  // 出来（judge の結果）から、launch に渡す強さとインパクトのずれへ
+  function shotOf(res) {
+    const c = CLUBS[club], power = plan().power * res.r, C = c.carry * SET.dist * power * lieMul(club, lie);
+    const T2 = 2 * C * Math.tan(loftOf(c) * Math.PI / 180) / G;   // 滞空時間の 2 乗
+    return { power, acc: -res.f * C / (0.5 * CURVE_K * c.curve * T2 + 0.15 * C) };
+  }
+  // 球すじを変えたら、同じねらいのまま打ち方を作り直す
+  function replan(sp) {
+    const old = plan();
+    if (!old || old.putt) return;
+    planShots(sp);
+    const i = plans.findIndex((q) => q.kind === old.kind);
+    if (old.kind === 'custom' || i < 0) { spin = { ...sp }; custom = makePlan('じぶんで', 'custom', old.tx, old.ty); usePlan(-1); }
+    else usePlan(i);
+  }
+  // 自分でねらいを決める（コースをタップ・左右にドラッグ・矢印キー）
+  function aimCustom(x, y) {
+    if (club === PT || state !== 'aim') return;
+    custom = makePlan('じぶんで', 'custom', x, y);
+    usePlan(-1);
+  }
+  function turnCustom(a, dd = 0) {
+    const p = plan(); if (!p || p.putt) return;
+    const d = Math.max(8, p.d + dd);
+    aimCustom(ball.x + Math.cos(a) * d, ball.y + Math.sin(a) * d);
+  }
+  $planBtn.addEventListener('click', () => {
+    audio();
+    if (state !== 'aim' || plans.length < 2) return;
+    sfx.tick(); usePlan((planIdx + 1) % plans.length);
+  });
+
   // ---- スイング ----
   function swingPress() {
     audio();
     if (state === 'intro') { endIntro(); return; }
+    if (state === 'fly') { if (followT > 0.4) ff = true; return; }   // 飛んでいる間に押すと早送り
+    if (simple()) { simplePress(); return; }
     if (state === 'aim') {
       swing = { phase: 'up', g: 0, power: 0 };
       state = 'swing'; sfx.tick(); updateClub(); return;
@@ -1232,37 +1860,41 @@ window.Golf3D = (function () {
     if (state !== 'swing') return;
     if (swing.phase === 'up') {
       swing.power = Math.max(0.03, swing.g);
-      if (club === PT || opts.swing === 'easy') {
-        let acc = gauss() * (club === PT ? 0.004 : 0.012);
-        if (swing.power > 1) acc += gauss() * (swing.power - 1) * 0.6;
-        strike(acc);
+      if (club === PT) {
+        strike(gauss() * 0.004);
       } else { swing.phase = 'down'; sfx.tick(); updateClub(); }
     } else if (swing.phase === 'down') {
       if (!swing.back) return; // 針が戻りはじめるまでは押しても打たない
       shoot(swing.power, swing.g, true);
     }
   }
-  // 2 回押し（かんたん・パター）：パワーを決めたら、ゴルファーがクラブを振り下ろしてから打つ
+  // 2 回押し（パター・かんたん）：パワーを決めたら、ゴルファーがクラブを振り下ろしてから打つ
   function strike(acc) {
     swing.phase = 'strike'; swing.acc = acc; swing.st = 0; swing.top = swing.g;
     updateClub();
   }
   const strikeDur = () => (club === PT ? 0.32 : 0.2);
   function cancelSwing() {
-    if (state === 'swing' && swing.phase === 'up') { state = 'aim'; swing = null; updateClub(); }
+    if (state === 'swing' && (swing.phase === 'up' || swing.phase === 'osc')) { state = 'aim'; swing = null; updateClub(); }
   }
   function updateSwing(dt) {
     if (state !== 'swing') return;
-    if (swing.phase === 'up') {
+    if (swing.phase === 'osc') {
+      // かんたん：止めるまで針が行ったり来たりする
+      swing.t += dt;
+      swing.g += swing.dir * dt * needleSpeed();
+      if (swing.g >= 1) { swing.g = 2 - swing.g; swing.dir = -1; }
+      if (swing.g <= 0) { swing.g = -swing.g; swing.dir = 1; }
+    } else if (swing.phase === 'up') {
       swing.g += dt * (club === PT ? 0.7 : 0.95);
       if (swing.g >= 1.1) {
         swing.g = 1.1; swing.power = 1.1;
-        if (club === PT || opts.swing === 'easy') strike(gauss() * 0.06);
+        if (club === PT) strike(gauss() * 0.06);
         else { swing.phase = 'down'; swing.back = true; updateClub(); }
       }
     } else if (swing.phase === 'strike') {
       swing.st += dt;
-      if (swing.st >= strikeDur()) shoot(swing.power, swing.acc, false);
+      if (swing.st >= strikeDur()) { if (swing.res) simpleShoot(swing.res); else shoot(swing.power, swing.acc, false); }
     } else if (swing.phase === 'down') {
       // パワーを決めたあとも針は右はしまで進み、そこから戻ってくる（弱いショットでもインパクトまでの間が同じ）
       if (!swing.back) {
@@ -1275,11 +1907,12 @@ window.Golf3D = (function () {
     }
   }
 
+  const loftOf = (c) => clamp(c.loft * (1 + 0.4 * SET.hmul * spin.h), 7, 66);   // 高い球はロフトが増える
   // 打ち出し（パター以外）。acc はインパクトのずれ
   function launch(power, acc) {
     const c = CLUBS[club];
     const C = c.carry * SET.dist * power * lieMul(club, lie) * (spin.h > 0 ? 1 - 0.06 * spin.h : 1 + 0.03 * spin.h);
-    const loft = clamp(c.loft * (1 + 0.4 * SET.hmul * spin.h), 7, 66);   // 高い球はロフトが増える
+    const loft = loftOf(c);
     const la = loft * Math.PI / 180;
     const v = Math.sqrt(C * G / Math.sin(2 * la));
     const T = 2 * v * Math.sin(la) / G;                         // 滞空時間
@@ -1294,6 +1927,7 @@ window.Golf3D = (function () {
       cx: lx * k, cy: ly * k,
       // 低い球はよく転がり、高い球はすぐ止まる（打ち出しの角度による速さのちがいはならす）
       km: SET.keep * (spin.h > 0 ? 1 - 0.45 * spin.h : 1 - 0.4 * spin.h) * vhN / vh,
+      sh: Math.abs(spin.h) >= (SET.easySpin ? 0.5 : 1) ? Math.sign(spin.h) : 0,   // 強いスピン（1：バック、-1：トップ）
       wm: 1 + 0.25 * spin.h,   // 高い球は風に流されやすい
     };
   }
@@ -1325,13 +1959,14 @@ window.Golf3D = (function () {
     if (state !== 'aim' || club === PT) return;
     c = clamp(Math.round(c * 2) / 2, -1, 1); h = clamp(Math.round(h * 2) / 2, -1, 1);
     if (c === spin.c && h === spin.h) return;
+    if (simple()) { sfx.tick(); replan({ c, h }); return; }
     const a0 = landAngle();
     spin = { c, h };
     aim += angDiff(a0, landAngle());
     sfx.tick();
-    updateClub(); drawSpinMini(); drawSpinPad();
+    updateClub(); drawSpin();
   }
-  function shoot(power, acc, timed) {
+  function shoot(power, acc, timed, raw) {
     const c = CLUBS[club];
     strokes++;
     shotFrom = { x: ball.x, y: ball.y };
@@ -1343,32 +1978,41 @@ window.Golf3D = (function () {
       else acc -= Math.sign(acc) * justW() * 0.5;
       if (power > 1) acc *= 1 + (power - 1) * 6;
     }
-    acc *= LIE[lie].err * (lie === BUNKER && c.id === 'SW' ? 0.75 : 1) * (c.putter ? 1 : SET.miss);
+    if (!raw) acc *= (SET.tough ? 1 : LIE[lie].err) * (lie === BUNKER && c.id === 'SW' ? 0.75 : 1) * (c.putter ? 1 : SET.miss);
     lastShot = { club, from: shotFrom, lie, just, putt: !!c.putter, acc };
-    ball.hitTree = null; ball.first = true; ball.putt = !!c.putter; ball.lipped = false; ball.waterAt = null;
+    startImpact(timed ? (just ? 1 : Math.abs(acc) > 0.08 ? 0.35 : 0.65) : swing && swing.res ? ({ perfect: 1, good: 0.65 }[swing.res.v] || 0.35) : 0.65);
+    ball.club = club; physT = 0;
+    ball.sh = 0; ball.kick = null; ball.hold = 0; ball.spun = 0;
+    ball.landAt = null; ball.tree = false; ball.hitTree = null; ball.first = true; ball.putt = !!c.putter; ball.lipped = false; ball.waterAt = null;
     if (c.putter) {
       const D = power * putMax;
-      const v = Math.sqrt(2 * LIE[lie === GREEN ? GREEN : lie].putt * D);
+      const v = raw ? raw.v : Math.sqrt(2 * LIE[lie].putt * D);
       ball.vx = Math.cos(aim) * v; ball.vy = Math.sin(aim) * v; ball.z = 0; ball.vz = 0;
       ball.cx = 0; ball.cy = 0; ball.km = 1; ball.wm = 1;
       sfx.putt();
     } else {
       const L = launch(power, acc);
       Object.assign(ball, L); ball.z = 0.01;
-      sfx.hit(power);
+      sfx.hit(power, club);
       if (lie === BUNKER) { sfx.sand(); burst(ball.x, ball.y, '#f0e0b0', 14, 8); }
     }
     if (just) { sfx.just(); popup('ナイスインパクト!', '#ffe066'); }
     else if (timed && Math.abs(acc) > 0.08) popup(acc > 0 ? 'ひっかけ…' : 'すっぽぬけ…', '#ffb0a0');
     swing = null;
-    spin = { c: 0, h: 0 }; closeSpin(); drawSpinMini();
+    spin = { c: 0, h: 0 }; drawSpin();
     state = 'fly'; stopT = 0;
     updateClub(); updateHud();
   }
 
   // ---- ボールの動き ----
-  function stepBall(dt) {
-    const b = ball;
+  function stepBall(b, dt) {
+    const real = !b.ghost;
+    // 強いスピン：その場で回ってためてから、いっきに走り出す
+    if (b.hold > 0) {
+      b.hold -= dt;
+      if (b.hold <= 0) { b.vx = b.kick.x; b.vy = b.kick.y; b.kick = null; b.spun = b.sh; if (real) spinRelease(); }
+      return;
+    }
     if (b.z > 0 || b.vz > 0) {
       b.vx += (wind.x * b.wm + b.cx) * dt; b.vy += (wind.y * b.wm + b.cy) * dt;
       b.vz -= G * dt;
@@ -1386,17 +2030,17 @@ window.Golf3D = (function () {
           b.vx = (b.vx - 2 * Math.min(0, dot) * nx) * 0.25 + nx * 3;
           b.vy = (b.vy - 2 * Math.min(0, dot) * ny) * 0.25 + ny * 3;
           b.vz = Math.min(b.vz, 0) * 0.3; b.cx = b.cy = 0;
-          sfx.tree(); burst(b.x, b.y, '#4aa048', 10, 6, b.z);
-          popup('木に当たった!', '#c8f0a0');
+          b.tree = true;
+          if (real) { sfx.tree(); burst(b.x, b.y, '#4aa048', 10, 6, b.z); popup('木に当たった!', '#c8f0a0'); }
         }
       }
-      if (b.z <= 0) { b.z = 0; land(); }
+      if (b.z <= 0) { b.z = 0; land(b); }
       return;
     }
     // 転がる
     const t = terrainAt(H, b.x, b.y);
-    if (t === WATER) { inWater(); return; }
-    if (t === OB) { outOfBounds(); return; }
+    if (t === WATER) { if (real) inWater(); else b.end = 'water'; return; }
+    if (t === OB) { if (real) outOfBounds(); else b.end = 'ob'; return; }
     let sp = Math.hypot(b.vx, b.vy);
     if (t !== BUNKER && sp > 0.02) {
       // 坂を転がる
@@ -1405,8 +2049,9 @@ window.Golf3D = (function () {
     }
     // カップ
     const dc = dist(b.x, b.y, H.pin.x, H.pin.y);
-    if (dc < 0.25 && sp < 4) { holeOut(); return; }
-    if (dc < 0.18 && !b.lipped) {
+    if (!b.noCup && dc < 0.25 && sp < 4) { if (real) holeOut(); else b.end = 'cup'; return; }
+    if (!b.noCup && dc < 0.18 && !b.lipped) {
+      if (!real) { b.end = 'lip'; return; }
       b.lipped = true;
       const a = Math.atan2(b.vy, b.vx) + (rnd() - 0.5) * 1.2;
       sp *= 0.55; b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
@@ -1419,28 +2064,54 @@ window.Golf3D = (function () {
     b.vx *= ns / sp; b.vy *= ns / sp;
     b.x += b.vx * dt; b.y += b.vy * dt;
   }
-  function land() {
-    const b = ball;
+  // 強いスピン：ためる時間（秒）、はねる速さ（横・上）、走り出す速さ（ヤード/秒）
+  const SPIN = { hold: 0.5, hop: 4, up: 4, back: 7, loft: 2.5, top: 9 };
+  function spinCharge() { sfx.charge(); }
+  function spinRelease() {
+    sfx.dash(ball.sh);
+    popup(ball.sh > 0 ? 'バックスピン!' : 'トップスピン!', ball.sh > 0 ? '#8fdcff' : '#ffb060', 1.1);
+    burst(ball.x, ball.y, rgba(SPIN_COL[ball.sh]), 12, 6);
+  }
+  const SPIN_COL = { 1: [110, 210, 255], '-1': [255, 150, 60] };
+  function land(b) {
+    const real = !b.ghost;
+    if (!b.landAt) b.landAt = { x: b.x, y: b.y };
     const t = terrainAt(H, b.x, b.y);
     const impact = -b.vz;
     b.cx = b.cy = 0;
-    if (dist(b.x, b.y, H.pin.x, H.pin.y) < 0.35 && t === GREEN) { holeOut(true); return; }
-    if (t === WATER) { inWater(); return; }
+    if (dist(b.x, b.y, H.pin.x, H.pin.y) < 0.35 && t === GREEN) { if (real) holeOut(true); else b.end = 'cup'; return; }
+    if (t === WATER) { if (real) inWater(); else b.end = 'water'; return; }
     if (t === BUNKER) {
       b.vx *= 0.04; b.vy *= 0.04; b.vz = 0;
-      if (b.first) { sfx.sand(); burst(b.x, b.y, '#f0e0b0', 12, 6); }
+      if (real && b.first) { sfx.sand(); burst(b.x, b.y, '#f0e0b0', 12, 6); }
       b.first = false;
       return;
     }
-    const keep = b.first ? CLUBS[lastShot.club].keep * b.km * (t === GREEN ? 0.5 : t === ROUGH ? 0.45 : 1) : 0.7;
+    const grip = t === GREEN || t === FAIRWAY || t === TEE;   // ラフではスピンがかからない
+    if (b.kick) {
+      // 小さくはねて、2 回目についたところでためる
+      if (grip) { b.vx = b.vy = b.vz = 0; b.hold = SPIN.hold; if (real) spinCharge(); return; }
+      b.kick = null;
+    }
+    const keep = b.first ? CLUBS[b.club].keep * b.km * (t === GREEN ? 0.5 : t === ROUGH ? 0.45 : 1) : 0.7;
     b.vx *= keep; b.vy *= keep;
+    if (b.first && b.sh && grip) {
+      const v = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / v, uy = b.vy / v;
+      // バックは、ロフトの大きいクラブほど強く戻る。トップは、転がるはずだった勢いをためて出す
+      const k = b.sh > 0 ? -(SPIN.back + SPIN.loft * clamp((CLUBS[b.club].loft - 20) / 33, 0, 1)) * Math.min(1, impact / 22) * SET.back : Math.max(SPIN.top, v) * SET.top;
+      b.kick = { x: ux * k, y: uy * k };
+      b.vx = ux * Math.min(v, SPIN.hop); b.vy = uy * Math.min(v, SPIN.hop); b.vz = SPIN.up; b.z = 0.001;
+      b.first = false;
+      if (real) { burst(b.x, b.y, t === GREEN ? '#c0f0a0' : '#80c060', 8, 4); sfx.land(impact); }
+      return;
+    }
     // 坂に落ちると、下りのほうへはねる
     const gl = gradAt(H, b.x, b.y);
     b.vx -= gl.x * impact * 0.8; b.vy -= gl.y * impact * 0.8;
     b.vz = impact * LIE[t].rest;
     if (b.vz < 2.5) b.vz = 0; else b.z = 0.001;
-    if (b.first && t !== OB) burst(b.x, b.y, t === GREEN ? '#c0f0a0' : '#80c060', 5, 3);
-    sfx.land(impact);
+    if (real && b.first && t !== OB) burst(b.x, b.y, t === GREEN ? '#c0f0a0' : '#80c060', 5, 3);
+    if (real) sfx.land(impact);
     b.first = false;
   }
   function inWater() {
@@ -1450,6 +2121,11 @@ window.Golf3D = (function () {
     b.vx = b.vy = b.vz = 0; b.z = 0; b.hidden = true;
     strokes++;
     // 入ったところから、打った場所の方へもどって池の外に落とす
+    const drop = dropSpot(b);
+    showMsg('池ポチャ!', '1打罰。池の手前から打ちます', '#9fd8ff', () => { b.x = drop.x; b.y = drop.y; b.hidden = false; toAim(); });
+  }
+  // 罰のあとに打つところ：入ったところから、打った場所の方へもどって最初の打てる地面
+  function dropSpot(b) {
     const from = shotFrom;
     const d = dist(b.x, b.y, from.x, from.y);
     let drop = { x: from.x, y: from.y };
@@ -1463,13 +2139,18 @@ window.Golf3D = (function () {
         break;
       }
     }
-    showMsg('池ポチャ!', '1打罰。池の手前から打ちます', '#9fd8ff', () => { b.x = drop.x; b.y = drop.y; b.hidden = false; toAim(); });
+    return drop;
   }
   function outOfBounds() {
     const b = ball;
     b.vx = b.vy = b.vz = 0; b.z = 0;
     strokes++;
     sfx.ob();
+    if (simple()) {
+      const drop = dropSpot(b);
+      showMsg('OB', '1打罰。近くの打てるところから', '#ffffff', () => { b.x = drop.x; b.y = drop.y; toAim(); });
+      return;
+    }
     showMsg('OB', '1打罰。打ったところから打ち直し', '#ffffff', () => { b.x = shotFrom.x; b.y = shotFrom.y; toAim(); });
   }
   function holeOut(dunk) {
@@ -1502,6 +2183,10 @@ window.Golf3D = (function () {
       });
       return;
     }
+    // かんたん：カップのすぐそばなら OK（1 打たしてカップイン）
+    if (simple() && t === GREEN && dist(ball.x, ball.y, H.pin.x, H.pin.y) < 0.9) {
+      strokes++; popup('OKパット', '#c8ff9a', 1.2, 26); holeOut(); return;
+    }
     if (lastShot.putt) {
       const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
       popup(`あと ${d < 1 ? d.toFixed(1) : Math.round(d)}y`, '#ffffff', 0.9);
@@ -1525,7 +2210,7 @@ window.Golf3D = (function () {
   let bigMsg = null;
   function showMsg(title, sub, color, next) {
     bigMsg = { title, sub, color, t: 0 };
-    state = 'msg'; msgT = 1.8; msgNext = () => { bigMsg = null; next(); };
+    state = 'msg'; msgT = 1.6; msgNext = () => { bigMsg = null; next(); };
     updateHud(); updateClub();
   }
 
@@ -1533,18 +2218,39 @@ window.Golf3D = (function () {
     scores[holeIdx] = score;
     updateHud();
     const rel = score - H.par;
+    const got = (rel <= 0 ? 1 : 0) | (rel <= -1 ? 2 : 0) | (H.star && H.star.got ? 4 : 0);
+    const before = starTotal();
+    addStars(opts.course, holeIdx, got);
+    const total = starTotal(), unlocked = OUTFITS.filter((o) => o.need > before && o.need <= total);
+    const starHtml = starResult(got) + unlocked.map((o) => `<p class="note">★${o.need} 達成！ 新しい服「${o.name}」が着られます</p>`).join('');
+    if (single) {
+      state = 'card';
+      showOverlay(`<h2 class="${rel < 0 || score === 1 ? 'good' : ''}">${name}</h2>
+        <p>HOLE ${holeIdx + 1}（パー${H.par}）を ${score} 打</p>
+        ${starHtml}
+        <button class="go" data-act="retry">もう一度</button><br>
+        ${holeIdx + 1 < HOLES ? '<button class="sub" data-act="nextone">次のホール ▶</button>' : ''}
+        <button class="sub" data-act="title">タイトルへ</button>`);
+      return;
+    }
     if (holeIdx + 1 < HOLES) store.set('save', JSON.stringify({ scores, swing: opts.swing, wind: opts.wind, course: opts.course, set: opts.set }));
     else store.del('save');
     state = 'card';
     const good = rel < 0 || score === 1;
-    if (holeIdx + 1 >= HOLES) { showFinal(); return; }
+    if (holeIdx + 1 >= HOLES) { showFinal(starHtml); return; }
     showOverlay(`<h2 class="${good ? 'good' : ''}">${name}</h2>
       <p>HOLE ${holeIdx + 1}（パー${H.par}）を ${score} 打</p>
+      ${starHtml}
       ${scoreCard(holeIdx)}
       <button class="go" data-act="next">次のホールへ ▶</button><br>
       <button class="sub" data-act="title">タイトルへ</button>`);
   }
-  function showFinal() {
+  // このホールでとったスター（白ぬきは前にとったもの）
+  function starResult(got) {
+    return `<div class="stars3">${[[1, 'パー以内'], [2, 'バーディー'], [4, 'コースの★']].map(([b, t]) =>
+      `<div class="${got & b ? 'on' : starAtStart & b ? 'had' : ''}"><b>${(got | starAtStart) & b ? '★' : '☆'}</b><span>${t}</span></div>`).join('')}</div>`;
+  }
+  function showFinal(starHtml) {
     const total = scores.reduce((a, b) => a + b, 0);
     const rel = total - PAR_TOTAL;
     const prev = getBest();
@@ -1554,7 +2260,8 @@ window.Golf3D = (function () {
     showOverlay(`<h2 class="${rel < 0 ? 'good' : ''}">ラウンド終了</h2>
       <p class="big">${total} <span style="font-size:20px">（${rel === 0 ? '±0' : rel > 0 ? '+' + rel : rel}）</span></p>
       <p>${rankText(rel)}</p>
-      <p class="bests">${COURSES[opts.course].name}・クラブセット：${SET.name}</p>
+      ${starHtml}
+      <p class="bests">${COURSES[opts.course].name} ★ ${starSum(opts.course)}/${HOLES * 3}・クラブセット：${SET.name}</p>
       ${scoreCard(-1)}
       ${isBest ? '<p class="note">★ ベストスコア更新！</p>' : `<p class="bests">ベストスコア ${prev}</p>`}
       <button class="go" data-act="start">もう一度回る</button><br>
@@ -1627,6 +2334,7 @@ window.Golf3D = (function () {
     camT.x = (v.x0 + v.x1) / 2; camT.y = (v.y0 + v.y1) / 2 + 30 / camT.s;
   }
   function aimTarget() {
+    if (simple()) { const p = plan(); return { pts: p.pts, land: { x: p.x, y: p.y }, x: p.x, y: p.y }; }
     if (club === PT) {
       const D = (state === 'swing' ? swing.g : 1) * putMax;
       return { x: ball.x + Math.cos(aim) * D, y: ball.y + Math.sin(aim) * D };
@@ -1638,8 +2346,8 @@ window.Golf3D = (function () {
     if (state === 'intro') {
       fitView(H.view, 1.05);
     } else if (state === 'aim' || state === 'swing') {
-      const pts = club === PT ? [{ x: H.pin.x, y: H.pin.y }] : predict(1).pts;
-      const minSize = club === PT ? Math.max(10, putMax * 0.9) : 70;
+      const pts = club === PT ? [{ x: H.pin.x, y: H.pin.y }] : simple() ? plan().pts : predict(1).pts;
+      const minSize = club === PT ? Math.max(10, simple() ? dist(ball.x, ball.y, H.pin.x, H.pin.y) * 1.2 : putMax * 0.9) : 70;
       let x0 = ball.x, x1 = ball.x, y0 = ball.y, y1 = ball.y;
       for (const t of pts) { x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); y0 = Math.min(y0, t.y); y1 = Math.max(y1, t.y); }
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
@@ -1672,7 +2380,7 @@ window.Golf3D = (function () {
       let back = club === PT ? 6 : 9, up = club === PT ? 2.6 : 4.5;
       if (club !== PT) {
         // 落ちるあたりが丘のかげにならない高さまで上がる
-        const L = Math.min(carryOf(club), dist(o.x, o.y, H.pin.x, H.pin.y) + 10);
+        const L = Math.min(simple() && !follow ? plan().d : carryOf(club), dist(o.x, o.y, H.pin.x, H.pin.y) + 10);
         const lx = o.x + dx * L, ly = o.y + dy * L, gL = gh(lx, ly) + 0.5;
         let need = g + up;
         for (let s2 = 10; s2 < L - 5; s2 += 5) {
@@ -1707,7 +2415,9 @@ window.Golf3D = (function () {
     if (l < 3) { dx = Math.cos(aim); dy = Math.sin(aim); l = 1; }
     dx /= l; dy /= l;
     const bh = gh(ball.x, ball.y) + ball.z;
-    const back = lastShot && lastShot.putt ? 4 : 16, up = lastShot && lastShot.putt ? 1.8 : 6;
+    // カップイン：喜ぶゴルファーの全身とカップが入るところまで引く
+    if (state === 'holed') return { e: [ball.x - dx * 7.5, ball.y - dy * 7.5, Math.max(gh(ball.x - dx * 7.5, ball.y - dy * 7.5) + 1.5, bh + 2.4)], t: [ball.x, ball.y, bh + 1], k: 7 };
+    const back = lastShot && lastShot.putt ? 4 : ball.landAt && ball.sh ? 9 : 16, up = lastShot && lastShot.putt ? 1.8 : ball.landAt && ball.sh ? 3.6 : 6;
     const ex = ball.x - dx * back, ey = ball.y - dy * back;
     return { e: [ex, ey, Math.max(gh(ex, ey) + up, bh + up * 0.5)], t: [ball.x, ball.y, bh], k: lastShot && lastShot.putt ? 4 : 2.5 };
   }
@@ -1735,9 +2445,11 @@ window.Golf3D = (function () {
     ctx.imageSmoothingEnabled = cam.s * dpr < PX;
     ctx.drawImage(H.img, SX(b.x0), SY(b.y0), (b.x1 - b.x0) * cam.s, (b.y1 - b.y0) * cam.s);
     if (cam.s > 3) drawSlope();
+    drawStar2d();
     drawPin();
     if (state === 'aim' || state === 'swing') drawAim();
     drawGolfer2d();
+    drawImpact2d();
     drawBall();
     drawParticles();
     drawHud();
@@ -1793,6 +2505,32 @@ window.Golf3D = (function () {
     ctx.fillStyle = '#e83a3a';
     ctx.beginPath(); ctx.moveTo(x, y - ph); ctx.lineTo(x + wx * fl, y - ph + ph * 0.13 + wave); ctx.lineTo(x, y - ph + ph * 0.28); ctx.closePath(); ctx.fill();
   }
+  // コース上のスター（くるくる回る金の星）
+  function starShape(x, y, r) {
+    const c = Math.cos(performance.now() / 350), w = (c < 0 ? -1 : 1) * Math.max(0.35, Math.abs(c));
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, q = k % 2 ? r * 0.45 : r, X = x + Math.cos(a) * q * w, Y = y + Math.sin(a) * q; k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+    ctx.closePath();
+    ctx.fillStyle = '#ffd830'; ctx.fill(); ctx.strokeStyle = '#7a4a00'; ctx.stroke();
+  }
+  function drawStar2d() {
+    if (!H.star || H.star.got) return;
+    const S = H.star, x = SX(S.x), y = SY(S.y);
+    ctx.strokeStyle = 'rgba(255,216,48,0.6)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, S.r * cam.s, 0, Math.PI * 2); ctx.stroke();
+    starShape(x, y, clamp(cam.s * 2.5, 8, 16));
+  }
+  function drawStar3d() {
+    if (!H.star || H.star.got) return;
+    const S = H.star, g = P3(S.x, S.y, 0), q = P3(S.x, S.y, 3);
+    if (!g || !q || q.d < 2) return;
+    const ring = [];
+    for (let k = 0; k <= 20; k++) { const a = k / 20 * Math.PI * 2; ring.push(P3(S.x + Math.cos(a) * S.r, S.y + Math.sin(a) * S.r, 0.1)); }
+    ctx.strokeStyle = 'rgba(255,216,48,0.55)'; ctx.lineWidth = PIXW; line3d(ring); ctx.stroke();
+    const r = clamp(q.s * 1.6, PIXW * 4, 34), y = Math.min(q.y, g.y - r * 1.2);
+    ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(g.x, y); ctx.stroke();
+    starShape(q.x, y, r);
+  }
   function drawAim() {
     const pr = aimTarget();
     const t = club === PT ? pr : pr.land;
@@ -1805,9 +2543,9 @@ window.Golf3D = (function () {
       ctx.beginPath(); pr.pts.forEach((q, i) => { const X = SX(q.x), Y = SY(q.y) - q.z * hk; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke();
     }
     ctx.setLineDash([6, 6]); ctx.lineDashOffset = -performance.now() / 40;
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(CLUB_FX[club].col, 0.95); ctx.lineWidth = 2.5;
     ctx.beginPath();
-    if (club === PT) { ctx.moveTo(bx, by); ctx.lineTo(tx, ty); }
+    if (club === PT && !simple()) { ctx.moveTo(bx, by); ctx.lineTo(tx, ty); }
     else pr.pts.forEach((q, i) => { i ? ctx.lineTo(SX(q.x), SY(q.y)) : ctx.moveTo(SX(q.x), SY(q.y)); });
     ctx.stroke();
     ctx.setLineDash([]);
@@ -1832,10 +2570,209 @@ window.Golf3D = (function () {
     ctx.restore();
   }
 
+  // ---- クラブごとの見た目（CLUBS と同じ順。長いクラブから虹の順） ----
+  //   col：軌道・残像・ヘッドの色  sub：絵の 2 色目  art：インパクトの絵  word：効果音の文字  size：大きさ
+  const CLUB_FX = [
+    { col: [255, 84, 56], sub: [255, 206, 70], art: 'fire', word: 'ドッカーン!', size: 1.3 },
+    { col: [255, 160, 40], sub: [255, 240, 170], art: 'wind', word: 'ビューン!', size: 1.15 },
+    { col: [255, 226, 60], sub: [255, 255, 255], art: 'bolt', word: 'カキーン!', size: 1.1 },
+    { col: [130, 255, 190], sub: [70, 190, 90], art: 'leaf', word: 'スパッ!', size: 1 },
+    { col: [90, 205, 255], sub: [235, 250, 255], art: 'ice', word: 'シャキーン!', size: 1 },
+    { col: [255, 140, 200], sub: [255, 235, 150], art: 'flower', word: 'フワッ!', size: 0.95 },
+    { col: [196, 150, 255], sub: [255, 236, 130], art: 'star', word: 'キラッ!', size: 0.9 },
+    { col: [255, 255, 255], sub: [170, 225, 255], art: 'ripple', word: 'コツン', size: 0.55 },
+  ];
+  const rgba = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let impact = null, hitStop = 0, shake = 0;
+  // 打った瞬間。q は出来（1：パーフェクト、0.65：ふつう、0.35：ミス）。良いほど大きくはでに
+  function startImpact(q) {
+    const F = CLUB_FX[club];
+    impact = { t: 0, club, q, x: ball.x, y: ball.y, a: aim, seed: rnd() * 9, size: F.size * (0.5 + 0.5 * q) * (club === PT ? 1 : SET.fx) };
+    hitStop = q >= 1 && club !== PT ? 0.07 : 0;
+    shake = calm || club === PT ? 0 : q * (club <= 1 ? 1 : 0.45);
+    if (club !== PT) burst(ball.x, ball.y, rgba(F.col), Math.round(14 * q), 7, 0.2);
+  }
+  function updateImpact(dt) {
+    shake = Math.max(0, shake - dt * 4);
+    if (impact) { impact.t += dt; if (impact.t > 0.75) impact = null; }
+  }
+  function starPath(x, y, n, r1, r2, rot = 0) {
+    ctx.beginPath();
+    for (let k = 0; k < n * 2; k++) { const a = rot + k * Math.PI / n, r = k % 2 ? r2 : r1; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+    ctx.closePath();
+  }
+  const ovalPath = (x, y, rx, ry, rot = 0) => { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, Math.PI * 2); };
+  // インパクトの絵。(X, Y) は打った場所、S は大きさの基準（ピクセル）、u は進み（0〜1）
+  function drawImpactArt(X, Y, S, u) {
+    const { art, col, sub } = CLUB_FX[impact.club], out = 1 - (1 - u) ** 3, fade = clamp((1 - u) * 1.8, 0, 1), sd = impact.seed;
+    const lw = Math.max(PIXW, S * 0.045), around = (n, f) => { for (let k = 0; k < n; k++) { const a = sd + k / n * Math.PI * 2; f(a, Math.cos(a), Math.sin(a), k); } };
+    ctx.save();
+    ctx.globalAlpha = fade; ctx.lineWidth = lw; ctx.lineJoin = 'round';
+    // 地面を走る輪
+    ctx.strokeStyle = rgba(col); ovalPath(X, Y, S * 1.25 * out, S * 0.42 * out); ctx.stroke();
+    Y -= S * 0.12;
+    if (art === 'fire') {
+      // 爆発：赤・黄・白のとげとげが重なって広がり、火の粉が飛ぶ
+      [[1.05, col], [0.75, sub], [0.42, [255, 255, 255]]].forEach(([r, c], i) => { ctx.fillStyle = rgba(c); const R = S * r * (0.45 + 0.6 * out) * (u > 0.55 ? 1 - (u - 0.55) * (0.8 + i * 0.5) : 1); starPath(X, Y, 11, Math.max(0, R), Math.max(0, R * 0.6), sd + i + u); ctx.fill(); });
+      around(9, (a, c, s, k) => { const r = S * (0.5 + 0.95 * out) * (0.8 + 0.2 * (k % 3)), q = S * 0.1 * (1 - u); ctx.fillStyle = rgba(k % 2 ? sub : col); ctx.fillRect(X + c * r - q / 2, Y + s * r * 0.8 - S * 0.25 * out - q / 2, q, q); });
+    } else if (art === 'wind') {
+      // つむじ風：回りながら広がる三日月
+      for (let k = 0; k < 6; k++) { const r = S * (0.3 + 0.16 * k) * (0.5 + 0.7 * out), a = sd + k * 1.3 + u * 7; ctx.strokeStyle = rgba(k % 2 ? sub : col); ctx.lineWidth = lw * (1.8 - k * 0.15); ctx.beginPath(); ctx.ellipse(X, Y, r, r * 0.62, 0, a, a + 1.7); ctx.stroke(); }
+    } else if (art === 'bolt') {
+      // いなずま：ぎざぎざが四方へ走る
+      around(7, (a, c, s, k) => {
+        const R = S * (0.35 + 0.95 * out) * (k % 2 ? 0.75 : 1);
+        for (const [w, cc] of [[2.4, col], [0.9, sub]]) {
+          ctx.strokeStyle = rgba(cc); ctx.lineWidth = lw * w; ctx.beginPath(); ctx.moveTo(X + c * S * 0.12, Y + s * S * 0.12);
+          for (let i = 1; i <= 4; i++) { const r = R * i / 4, z = i === 4 ? 0 : (i % 2 ? 1 : -1) * S * 0.09; ctx.lineTo(X + c * r - s * z, Y + s * r * 0.85 + c * z); }
+          ctx.stroke();
+        }
+      });
+      ctx.fillStyle = rgba(sub); starPath(X, Y, 4, S * 0.4 * (1 - u), S * 0.1 * (1 - u), sd); ctx.fill();
+    } else if (art === 'leaf') {
+      // 一刀両断：三日月の切りあとと、舞う葉
+      ctx.fillStyle = rgba(sub);
+      for (const [r, c, o] of [[1, col, 0], [0.8, [255, 255, 255], 0.06]]) { ctx.fillStyle = rgba(c); const R = S * r * (0.7 + 0.4 * out), th = 0.34 * (1 - u); ctx.beginPath(); ctx.ellipse(X - S * o, Y, R, R * 0.8, -0.5, -1.9, 0.9); ctx.ellipse(X - S * o, Y, R * (1 - th), R * 0.8 * (1 - th), -0.5, 0.9, -1.9, true); ctx.fill(); }
+      around(8, (a, c, s, k) => { const r = S * (0.25 + 1.05 * out); ctx.fillStyle = rgba(k % 2 ? sub : col); ovalPath(X + c * r, Y + s * r * 0.7 - S * 0.3 * out + S * 0.35 * u * u, S * 0.13, S * 0.055, a + u * 5); ctx.fill(); });
+    } else if (art === 'ice') {
+      // 氷の結晶：とがったかけらが放射状に
+      around(10, (a, c, s, k) => {
+        const r0 = S * (0.15 + 0.5 * out), L = S * (k % 2 ? 0.34 : 0.6) * (1 - u * 0.5), w = S * 0.075;
+        ctx.beginPath(); ctx.moveTo(X + c * r0, Y + s * r0); ctx.lineTo(X + c * (r0 + L * 0.4) - s * w, Y + s * (r0 + L * 0.4) + c * w); ctx.lineTo(X + c * (r0 + L), Y + s * (r0 + L)); ctx.lineTo(X + c * (r0 + L * 0.4) + s * w, Y + s * (r0 + L * 0.4) - c * w); ctx.closePath();
+        ctx.fillStyle = rgba(k % 2 ? sub : col); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = lw * 0.5; ctx.stroke();
+      });
+    } else if (art === 'flower') {
+      // 花：ひらいて、花びらが舞う
+      around(5, (a, c, s) => { const b = a + u * 1.2, r = S * 0.34 * out; ctx.fillStyle = rgba(col); ovalPath(X + Math.cos(b) * r, Y + Math.sin(b) * r, S * 0.3 * out, S * 0.2 * out, b); ctx.fill(); });
+      ctx.fillStyle = rgba(sub); ovalPath(X, Y, S * 0.17 * out, S * 0.17 * out); ctx.fill();
+      around(9, (a, c, s, k) => { const r = S * (0.4 + 0.85 * out); ctx.fillStyle = rgba(k % 3 ? col : [255, 225, 240]); ovalPath(X + c * r + Math.sin(u * 9 + k) * S * 0.05, Y + s * r * 0.7 - S * 0.35 * out + S * 0.3 * u * u, S * 0.09, S * 0.05, a + u * 4); ctx.fill(); });
+    } else if (art === 'star') {
+      // きらきら：大小の星がはじける
+      ctx.fillStyle = 'rgba(255,255,255,1)'; starPath(X, Y, 4, S * 0.75 * (1 - u), S * 0.12 * (1 - u), Math.PI / 4); ctx.fill();
+      around(8, (a, c, s, k) => { const r = S * (0.25 + 0.95 * out) * (k % 2 ? 0.72 : 1), q = S * (k % 2 ? 0.1 : 0.17) * (1 - u * 0.4); ctx.fillStyle = rgba(k % 2 ? sub : col); starPath(X + c * r, Y + s * r * 0.75 - S * 0.25 * out, 5, q, q * 0.45, a + u * 4); ctx.fill(); });
+    } else {
+      // パター：しずかな波紋
+      for (let k = 1; k <= 2; k++) { const v = clamp(out - k * 0.22, 0, 1); ctx.strokeStyle = rgba(sub); ovalPath(X, Y + S * 0.12, S * 1.5 * v, S * 0.5 * v); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+  // ためている間：球のまわりをうずが回り、だんだん縮んで光る。走り出す向きの逆へ芝が飛ぶ
+  function drawSpinCharge(X, Y, S) {
+    if (!(ball.hold > 0) || !ball.kick) return;
+    const u = 1 - ball.hold / SPIN.hold, c = SPIN_COL[ball.sh], a0 = -ball.sh * u * u * 34;
+    ctx.save(); ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {
+      const r = S * (1.25 - 0.65 * u) * (1 - k * 0.2), a = a0 + k * Math.PI * 2 / 3;
+      ctx.strokeStyle = k === 1 ? 'rgba(255,255,255,0.95)' : rgba(c, 0.95); ctx.lineWidth = Math.max(PIXW, S * 0.13);
+      ctx.beginPath(); ctx.ellipse(X, Y, r, r * 0.8, 0, a, a + 1.5); ctx.stroke();
+    }
+    ctx.globalAlpha = 0.25 + 0.5 * u; ctx.fillStyle = rgba(c); ovalPath(X, Y, S * 0.5 * u, S * 0.5 * u); ctx.fill();
+    ctx.restore();
+  }
+  function drawImpactWord(X, Y, S) {
+    const F = CLUB_FX[impact.club], t = impact.t, pop = t < 0.1 ? 0.5 + t * 8 : Math.max(1, 1.3 - (t - 0.1) * 3);
+    const fs = clamp(S * 0.42, 15, 34);
+    ctx.save();
+    ctx.font = `${Math.round(fs)}px DotGothic16, monospace`; ctx.textAlign = 'center';
+    const w = ctx.measureText(F.word).width / 2 + 8;
+    ctx.translate(clamp(X + S * 0.5, w, W - w), Math.max(150, Y - S * 0.95 - t * 24)); ctx.rotate(-0.12); ctx.scale(pop, pop);
+    ctx.globalAlpha = clamp((0.75 - t) / 0.2, 0, 1); ctx.lineJoin = 'round';
+    ctx.lineWidth = fs * 0.34; ctx.strokeStyle = '#201418'; ctx.strokeText(F.word, 0, 0);
+    ctx.lineWidth = fs * 0.12; ctx.strokeStyle = '#ffffff'; ctx.strokeText(F.word, 0, 0);
+    ctx.fillStyle = rgba(impact.club === PT ? [60, 120, 190] : F.col.map((v) => v * 0.92)); ctx.fillText(F.word, 0, 0);
+    ctx.restore();
+  }
+  const impactSize = () => clamp(Math.min(W, Hh) * 0.24, 60, 130) * impact.size;
+  function drawImpact3d() {
+    if (!impact) return;
+    const q = P3(impact.x, impact.y, 0);
+    if (!q) return;
+    drawImpactArt(q.x, q.y, impactSize(), clamp(impact.t / 0.55, 0, 1));
+    const c0 = ctx; ctx = mainCtx; impact.at = { x: q.x, y: q.y }; ctx = c0;
+  }
+  function drawImpact2d() {
+    if (!impact) return;
+    const x = SX(impact.x), y = SY(impact.y), pw = PIXW; PIXW = 1.5;
+    drawImpactArt(x, y, impactSize() * 0.75, clamp(impact.t / 0.55, 0, 1)); PIXW = pw;
+    impact.at = { x, y };
+  }
+  // ふったクラブの残像（ヘッドの通り道）。u：-1 がトップ、0 がインパクト、1 がフィニッシュ
+  function swingArc() {
+    let u = null, top = 1, fade = 1;
+    if (state === 'swing' && swing && swing.phase === 'strike') { top = golferTop(); u = -golferPose().b; }
+    else if (state === 'swing' && swing && swing.phase === 'down' && swing.back && swing.g < swing.power) { top = Math.min(swing.power, 1.1); u = -golferPose().b; }
+    else if ((state === 'fly' || state === 'msg') && followT < 0.6) { u = golferPose().f; fade = clamp((0.6 - followT) / 0.25, 0, 1); }
+    if (u === null) return null;
+    const a = Math.max(-top, u - 1.1), n = 16;
+    return { fade, u, poses: Array.from({ length: n + 1 }, (_, i) => { const v = a + (u - a) * i / n; return v < 0 ? { b: -v, f: 0 } : { b: 0, f: v }; }) };
+  }
+  const golferTop = () => (swing.res ? Math.min(swing.top / GT, 1.1) : Math.min(swing.top, 1.1));
+  function drawArc(pts, X, Y, k, ci, fade) {
+    const c = CLUB_FX[ci].col, n = pts.length - 1;
+    ctx.save(); ctx.lineCap = 'round';
+    for (let i = 1; i <= n; i++) {
+      const v = i / n;
+      ctx.strokeStyle = rgba(mixCol(c, [255, 255, 255], v * v * 0.6), v * 0.85 * fade); ctx.lineWidth = Math.max(1, k * (1 + v * (CLUBS[ci].putter ? 1 : 4)));
+      ctx.beginPath(); ctx.moveTo(X + pts[i - 1][0] * k, Y + pts[i - 1][1] * k); ctx.lineTo(X + pts[i][0] * k, Y + pts[i][1] * k); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  const mixCol = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  // 球の軌道：クラブの色。うしろほどうすく。スーパーショットは虹色
+  // クラブセットで形も変わる（パワー：太い、スピン：らせん、技巧派：星がならぶ）
+  function drawTrail(pts, w) {
+    if (SET.trail === 'thick') w *= 2.3;
+    const n = pts.length - 1, col = CLUB_FX[shotClub].col, now = performance.now() / 6;
+    if (n < 1) return;
+    ctx.save(); ctx.lineCap = 'round';
+    const hue = (i, al) => (superOn ? `hsla(${((i * 9 - now) % 360 + 360) % 360},100%,62%,${al})` : rgba(col, al));
+    // 外側のぼんやりした光、色の帯、球の近くの白い芯
+    for (const [k, al, from] of [[3, 0.28, 0], [1.5, 1, 0], [0.6, 1, 0.55]]) for (let i = 1; i <= n; i++) {
+      const a = pts[i - 1], b = pts[i], v = i / n;
+      if (!a || !b || v < from) continue;
+      ctx.strokeStyle = from ? `rgba(255,255,255,${(v - from) / (1 - from)})` : hue(i, al * (0.45 + 0.55 * v));
+      ctx.lineWidth = w * k * (0.5 + 0.5 * v); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    if (SET.trail && SET.trail !== 'thick') {
+      // 画面の上で同じ間かくになるように、球のほうからたどる
+      const coil = SET.trail === 'coil', gap = w * (coil ? 1 : 14), R = w * 3.2;
+      let run = 0, next = coil ? 0 : gap, prev = null;
+      ctx.lineWidth = Math.max(PIXW, w * 0.8);
+      for (let i = n; i > 0 && run < 1500; i--) {
+        const a = pts[i], b = pts[i - 1];
+        if (!a || !b) { prev = null; continue; }
+        const L = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / (L || 1), uy = (b.y - a.y) / (L || 1), al = 0.35 + 0.65 * i / n;
+        for (; next <= run + L && run < 1500; next += gap) {
+          const x = a.x + ux * (next - run), y = a.y + uy * (next - run);
+          if (coil) {
+            const ph = next / w * 0.42 + now * 0.09, o = Math.sin(ph) * R * Math.min(1, next / (w * 8)), q = { x: x - uy * o, y: y + ux * o };
+            if (prev) { ctx.strokeStyle = rgba(Math.cos(ph) > 0 ? [255, 255, 255] : SET.col, Math.cos(ph) > 0 ? al : al * 0.6); ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(q.x, q.y); ctx.stroke(); }
+            prev = q;
+          } else {
+            const q = w * (3.6 + 1.2 * Math.sin(now * 0.05 + next));
+            ctx.fillStyle = `rgba(255,255,255,${al})`; starPath(x, y, 4, q, q * 0.32); ctx.fill(); ctx.fillStyle = rgba(SET.col, al); starPath(x, y, 4, q * 0.5, q * 0.2); ctx.fill();
+          }
+        }
+        run += L;
+      }
+    }
+    ctx.restore();
+  }
+  // 飛んでいる球からこぼれる光（クラブの色と、服の色）
+  let sparkT = 0;
+  function flySparks(dt) {
+    sparkT += dt;
+    if (ball.putt || ball.hidden || ball.z < 0.5 || sparkT < 0.035) return;
+    sparkT = 0;
+    particles.push({ x: ball.x, y: ball.y, z: ball.z, vx: (rnd() - 0.5) * 3, vy: (rnd() - 0.5) * 3, vz: rnd() * 2, t: 0, life: 0.5, color: rnd() < 0.5 ? rgba(CLUB_FX[shotClub].col) : `rgb(${OUTFITS[outfit].trail})` });
+  }
+
   // ---- ゴルファー ----
   // スイングの形：b＝バックスイング（0：アドレス、1：トップ）、f＝フォロースルー（0〜1）。ゲージの針に合わせて動く
   function golferPose() {
     if (state === 'swing' && swing) {
+      if (swing.phase === 'osc') return { b: Math.min(swing.g / GT, 1.1), f: 0 };
       if (swing.phase === 'up') return { b: swing.g, f: 0 };
       if (swing.phase === 'strike') return { b: swing.top * Math.max(0, 1 - swing.st / strikeDur()), f: 0 };
       if (!swing.back) return { b: swing.power, f: 0 };
@@ -1851,132 +2788,77 @@ window.Golf3D = (function () {
     if ((state === 'fly' || state === 'msg') && shotFrom) return { x: shotFrom.x, y: shotFrom.y, a: shotAim, club: shotClub };
     return null;
   }
-  const smooth01 = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
-
-  // 横から見たドット絵（48×56 ドット、右向き）を毎回描く
-  const GS_W = 48, GS_H = 56;
-  const gsCanvas = document.createElement('canvas'); gsCanvas.width = GS_W; gsCanvas.height = GS_H;
-  const gsCtx = gsCanvas.getContext('2d');
-  const GCOL = {
-    out: [20, 24, 30], skin: [240, 192, 140], shirt: [226, 70, 56], shirtD: [170, 44, 40], pants: [44, 58, 110], pantsD: [30, 40, 80],
-    cap: [250, 250, 250], shoe: [250, 250, 250], glove: [255, 255, 255], shaft: [200, 208, 216], head: [90, 96, 110], hair: [70, 44, 24],
-  };
-  function golferSprite(pose, ci) {
-    const img = gsCtx.createImageData(GS_W, GS_H), d = img.data;
-    const put = (x, y, c) => {
-      x = Math.round(x); y = Math.round(y);
-      if (x < 0 || y < 0 || x >= GS_W || y >= GS_H) return;
-      const k = (y * GS_W + x) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
-    };
-    const line = (x0, y0, x1, y1, w, c) => {
-      const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))) + 1;
-      for (let i = 0; i <= n; i++) {
-        const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
-        for (let oy = 0; oy < w; oy++) for (let ox = 0; ox < w; ox++) put(x - (w - 1) / 2 + ox, y - (w - 1) / 2 + oy, c);
-      }
-    };
-    const disc = (cx, cy, r, c) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + r * 0.6) put(cx + x, cy + y, c); };
-    const C = CLUBS[ci], putter = !!C.putter;
-    const { b, f } = pose;
-    const up = putter ? 0 : smooth01(0.25, 1, f);   // フィニッシュで体が起きる
-    const turn = putter ? 0 : smooth01(0.1, 1, Math.min(b, 1)) - up * 0.6;
-    const hip = [21 - up, 34], sh = [28 - up * 5 - turn * 1.5, 22 - up * 2], hd = [31 - up * 6 - turn * 1.5, 16 - up * 3];
-    const ft = [[17, 54], [28, 54]], kn = [[19 + up, 45], [26 - up * 2, 45]];
-    // 腕とクラブの角度（画面の上で、下向きが 90°）
-    let arm, cock;
-    if (putter) { arm = 82 + 30 * b - 34 * f; cock = 0; }
-    else if (f > 0) { arm = 80 - 235 * f; cock = -70 * smooth01(0.3, 1, f); }
-    else { arm = 80 + 168 * b; cock = 100 * smooth01(0.25, 0.9, b); }
-    const rad = (a) => a * Math.PI / 180;
-    const AL = putter ? 10 : 11;
-    const hand = [sh[0] + Math.cos(rad(arm)) * AL, sh[1] + Math.sin(rad(arm)) * AL];
-    const CL = putter ? 15 : C.id === '1W' ? 22 : C.id === '3W' ? 21 : C.id === 'SW' || C.id === 'PW' ? 17 : 19;
-    const ca = rad(arm - (putter ? 8 : 19) + cock);
-    const tip = [hand[0] + Math.cos(ca) * CL, hand[1] + Math.sin(ca) * CL];
-    const clubBehind = !putter && (f > 0.55 || b > 0.6);
-    const drawClub = () => { line(hand[0], hand[1], tip[0], tip[1], 1, GCOL.shaft); line(tip[0], tip[1], tip[0] + Math.cos(ca) * 2, tip[1] + Math.sin(ca) * 2, 2, GCOL.head); };
-    if (clubBehind) drawClub();
-    // 後ろの足、体、前の足
-    line(hip[0], hip[1], kn[0][0], kn[0][1], 4, GCOL.pantsD); line(kn[0][0], kn[0][1], ft[0][0], ft[0][1] - 2, 4, GCOL.pantsD);
-    line(ft[0][0] - 1, ft[0][1], ft[0][0] + 3, ft[0][1], 2, GCOL.shoe);
-    line(hip[0], hip[1], sh[0], sh[1], 7, GCOL.shirt);
-    line(hip[0] - 1, hip[1] + 1, hip[0] + 3, hip[1] + 1, 3, GCOL.pants);
-    line(hip[0] + 1, hip[1], kn[1][0], kn[1][1], 4, GCOL.pants); line(kn[1][0], kn[1][1], ft[1][0], ft[1][1] - 2, 4, GCOL.pants);
-    line(ft[1][0] - 1, ft[1][1], ft[1][0] + 3, ft[1][1], 2, GCOL.shoe);
-    // 頭と帽子
-    disc(hd[0], hd[1], 4, GCOL.skin);
-    line(hd[0] - 4, hd[1] - 2, hd[0] - 2, hd[1] + 1, 2, GCOL.hair);
-    line(hd[0] - 4, hd[1] - 4, hd[0] + 3, hd[1] - 4, 2, GCOL.cap); line(hd[0] + 2, hd[1] - 3, hd[0] + 6, hd[1] - 3, 1, GCOL.cap);
-    // 腕（奥の腕は暗く）と手袋
-    line(sh[0] - 1, sh[1] + 1, hand[0] - 1, hand[1], 3, GCOL.shirtD);
-    line(sh[0], sh[1], hand[0], hand[1], 3, GCOL.shirt);
-    line((sh[0] + hand[0]) / 2, (sh[1] + hand[1]) / 2, hand[0], hand[1], 2, GCOL.skin);
-    if (!clubBehind) drawClub();
-    put(hand[0], hand[1], GCOL.glove); put(hand[0] + 1, hand[1], GCOL.glove); put(hand[0], hand[1] + 1, GCOL.glove);
-    // ふちどり
-    const a0 = new Uint8ClampedArray(d);
-    for (let y = 0; y < GS_H; y++) for (let x = 0; x < GS_W; x++) {
-      const k = (y * GS_W + x) * 4;
-      if (a0[k + 3]) continue;
-      const nb = (xx, yy) => xx >= 0 && yy >= 0 && xx < GS_W && yy < GS_H && a0[(yy * GS_W + xx) * 4 + 3] && !(a0[(yy * GS_W + xx) * 4] === GCOL.shaft[0] && a0[(yy * GS_W + xx) * 4 + 1] === GCOL.shaft[1]);
-      if (nb(x - 1, y) || nb(x + 1, y) || nb(x, y - 1) || nb(x, y + 1)) { d[k] = GCOL.out[0]; d[k + 1] = GCOL.out[1]; d[k + 2] = GCOL.out[2]; d[k + 3] = 255; }
-    }
-    gsCtx.putImageData(img, 0, 0);
-    return gsCanvas;
+  // 絵は golfer.js（立体のモデルを、見る向きに合わせてドット絵にする）
+  const Art = window.GolferArt;
+  const clubKind = (ci) => (CLUBS[ci].putter ? 'putter' : ci <= 1 ? 'wood' : 'iron');
+  function wear(i) { outfit = i; }
+  // しぐさ：ときどきまばたきして、ねらう先をちらっと見る
+  function golferLook(ci) {
+    const t = performance.now() / 1000, o = { ...golferPose(), club: clubKind(ci), tint: CLUB_FX[ci].col, shaft: SET.col, t, blink: t % 3.4 < 0.13 };
+    if (state === 'aim' || state === 'intro') { const q = t % 6, u = clamp(Math.min(q - 3.6, 5.2 - q) / 0.25, 0, 1); o.look = -0.42 + 1.1 * u; o.up = u; }
+    return o;
   }
-  const GOLFER_SIDE = 0.85;   // ボールから横へ何ヤードに立つか
-  const GOLFER_H = 2.3;       // 絵の高さ（ヤード）
+  // カップインのあと：喜ぶ（パー以内）か、しょんぼり
+  function cheerPose() { return { cheer: true, mood: strokes <= H.par ? 'happy' : 'sad', t: performance.now() / 1000 }; }
   function golferFeet(g) {
-    return { x: g.x + Math.sin(g.a) * GOLFER_SIDE, y: g.y - Math.cos(g.a) * GOLFER_SIDE };
+    return { x: g.x + Math.sin(g.a) * Art.BALL_X, y: g.y - Math.cos(g.a) * Art.BALL_X };
+  }
+  const ANCHOR = [Art.BALL_X, 0, 0];
+  function golferShadow(x, y, s) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(x, y, 0.42 * s, 0.13 * s, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // 粗い絵（lo）に、ドットをそろえて置く
+  function blitLo(r, x, y) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(r.cv, Math.round(x / PIXW) - r.ox, Math.round(y / PIXW) - r.oy);
+    ctx.restore();
   }
   function drawGolfer3d() {
+    const small = Math.min(W, Hh) * 0.085;   // 遠くてもこのくらいの大きさには見せる
+    if (state === 'holed') {
+      // カップの横で、こちらを向く
+      const dx = cam3.t[0] - cam3.e[0], dy = cam3.t[1] - cam3.e[1], l = Math.hypot(dx, dy) || 1;
+      const q = P3(H.pin.x + dy / l * 0.95 + dx / l * 0.5, H.pin.y - dx / l * 0.95 + dy / l * 0.5, 0);
+      if (!q || q.d < 1.2) return;
+      const s = Math.max(q.s, small);
+      golferShadow(q.x, q.y, s);
+      blitLo(Art.render(cheerPose(), OUTFITS[outfit], [-1, -0.25, -0.12], s / PIXW, [0, 0, 0]), q.x, q.y);
+      return;
+    }
     const g = golferAt();
     if (!g) return;
-    const fp = golferFeet(g);
-    const q = P3(fp.x, fp.y, 0), qb = P3(g.x, g.y, 0);
-    if (!q || !qb || q.d < 1.2) return;
-    const sc = q.s * GOLFER_H / GS_H;          // 1 ドットが何ピクセルか
-    if (sc * GS_H < 4) return;
-    const spr = golferSprite(golferPose(), g.club);
-    const flip = qb.x < q.x;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    // 影
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath(); ctx.ellipse(q.x + (flip ? -1 : 1) * 2 * sc, q.y, 14 * sc, 3 * sc, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.translate(q.x, q.y);
-    if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(spr, -22.5 * sc, -GS_H * sc + 1 * sc, GS_W * sc, GS_H * sc);
-    ctx.restore();
+    const fp = golferFeet(g), qb = P3(g.x, g.y, 0);
+    if (!qb || qb.d < 1.2) return;
+    const s = Math.max(qb.s, small);
+    // カメラから見た向きを、ゴルファーの座標（右・上・ねらう向き）に直す
+    const vx = fp.x - cam3.e[0], vy = fp.y - cam3.e[1], vh = gh(fp.x, fp.y) + 1 - cam3.e[2];
+    const view = [-Math.sin(g.a) * vx + Math.cos(g.a) * vy, Math.max(vh, -Math.hypot(vx, vy) * 4), Math.cos(g.a) * vx + Math.sin(g.a) * vy];
+    const q = P3(fp.x, fp.y, 0) || qb;
+    golferShadow(qb.x + (q.x - qb.x) * s / qb.s, qb.y + (q.y - qb.y) * s / qb.s, s);
+    const A = swingArc(), r = Art.render(golferLook(g.club), OUTFITS[outfit], view, s / PIXW, ANCHOR, A && A.poses);
+    const arc = () => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); drawArc(r.arc, Math.round(qb.x / PIXW), Math.round(qb.y / PIXW), 1, g.club, A.fade); ctx.restore(); };
+    if (A && A.u > 0.35) arc();   // ふりぬいたあとは体の向こう側
+    blitLo(r, qb.x, qb.y);
+    if (A && A.u <= 0.35) arc();
   }
-  // 上から見たゴルファー（肩・頭・クラブ）
+  // 上から見た図でも、ななめ上から見たキャラを置く（遠くから見ても分かるよう大きめに）
   function drawGolfer2d() {
-    const g = golferAt();
+    const holed = state === 'holed', g = holed ? { x: H.pin.x, y: H.pin.y, a: 0, club: PT } : golferAt();
     if (!g) return;
-    // 遠くから見ても分かるよう、少し大きめに描く
-    const s = Math.max(cam.s * 1.3, 7), pose = golferPose(), C = CLUBS[g.club];
-    ctx.save();
-    ctx.translate(SX(g.x), SY(g.y));
-    ctx.rotate(g.a);   // +x がねらう向き、+y がボールのほう
-    ctx.translate(0, -GOLFER_SIDE * s);
-    const R = (a) => a * Math.PI / 180;
-    let psi;
-    if (C.putter) psi = 90 + 25 * pose.b - 30 * pose.f;
-    else if (pose.f > 0) psi = 90 - 200 * pose.f;
-    else psi = 90 + 130 * pose.b;
-    const al = 0.5 * s, cl = (C.putter ? 0.45 : 0.75) * s;
-    const hx = Math.cos(R(psi)) * al, hy = Math.sin(R(psi)) * al;
-    const ex = hx + Math.cos(R(psi - (C.putter ? 0 : 20))) * cl, ey = hy + Math.sin(R(psi - (C.putter ? 0 : 20))) * cl;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0.12 * s, 0.12 * s, 0.55 * s, 0.32 * s, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#c8d0d8'; ctx.lineWidth = Math.max(1, 0.06 * s);
-    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
-    ctx.strokeStyle = '#e24638'; ctx.lineWidth = Math.max(1.5, 0.16 * s);
-    ctx.beginPath(); ctx.moveTo(-0.2 * s, 0); ctx.lineTo(hx, hy); ctx.moveTo(0.2 * s, 0); ctx.lineTo(hx, hy); ctx.stroke();
-    ctx.fillStyle = '#e24638'; ctx.strokeStyle = '#141820'; ctx.lineWidth = 1;
-    ctx.fillRect(-0.45 * s, -0.18 * s, 0.9 * s, 0.36 * s); ctx.strokeRect(-0.45 * s, -0.18 * s, 0.9 * s, 0.36 * s);
-    ctx.fillStyle = '#fafafa'; ctx.beginPath(); ctx.arc(0, 0.02 * s, 0.2 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillRect(-0.1 * s, 0.16 * s, 0.2 * s, 0.12 * s);
+    const s = Math.max(cam.s * 1.1, 20), px = 2, c = 0.64;
+    let A = null;
+    const r = holed ? Art.render(cheerPose(), OUTFITS[outfit], [-1, -0.4, -0.12], s / px, [0, 0, 1.1])
+      : Art.render(golferLook(g.club), OUTFITS[outfit], [-Math.cos(g.a) * c, -0.77, -Math.sin(g.a) * c], s / px, ANCHOR, (A = swingArc()) && A.poses);
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(r.cv, Math.round(SX(g.x)) - r.ox * px, Math.round(SY(g.y)) - r.oy * px, r.cv.width * px, r.cv.height * px);
     ctx.restore();
+    if (A) drawArc(r.arc, SX(g.x), SY(g.y), px, g.club, A.fade);
+  }
+  // 服えらびの見本
+  function outfitImg(i) {
+    const r = Art.render({ cheer: true, mood: 'happy', t: 0.2 }, OUTFITS[i], [-1, -0.12, -0.3], 19, [0, 0, 0]);
+    return `<img src="${r.cv.toDataURL()}" width="${r.cv.width}" height="${r.cv.height}" alt="">`;
   }
   function drawBall() {
     if (ball.hidden) return;
@@ -1984,14 +2866,13 @@ window.Golf3D = (function () {
     const r = Math.max(2.6, 0.22 * cam.s) * (1 + ball.z / 30);
     // 軌跡
     if (trail.length > 1) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      trail.forEach((p, i) => { const px = SX(p.x), py = SY(p.y) - p.z * Math.min(cam.s, 4) * 0.6; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
-      ctx.stroke();
+      const hk = Math.min(cam.s, 4) * 0.6;
+      drawTrail(trail.map((p) => ({ x: SX(p.x), y: SY(p.y) - p.z * hk })), superOn ? 5 : 2.5);
     }
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath(); ctx.ellipse(x + 1 + ball.z * 0.3, y + 1, Math.max(2.2, 0.22 * cam.s), Math.max(1.6, 0.16 * cam.s), 0, 0, Math.PI * 2); ctx.fill();
     const hy = y - ball.z * Math.min(cam.s, 4) * 0.6;
+    { const pw = PIXW; PIXW = 1.5; drawSpinCharge(x, hy, 24); PIXW = pw; }
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(x, hy, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
@@ -2012,7 +2893,9 @@ window.Golf3D = (function () {
   function draw3d() {
     if (r3Hole !== H) { R3.setHole(H, heightAt); r3Hole = H; cam3.init = false; }
     if (!cam3.init) updateCam3(0);
-    R3.setCamera(cam3.e, cam3.t, Math.max(0, cam3.e[2] - gh(cam3.e[0], cam3.e[1]) - 10));
+    const sk = shake * shake * 0.22, t9 = performance.now() / 18;   // 強く打ったときのゆれ
+    const jolt = (v) => (sk ? [v[0] + Math.sin(t9 * 1.7) * sk, v[1] + Math.cos(t9 * 1.3) * sk, v[2] + Math.sin(t9 * 2.1) * sk] : v);
+    R3.setCamera(jolt(cam3.e), jolt(cam3.t), Math.max(0, cam3.e[2] - gh(cam3.e[0], cam3.e[1]) - 10));
     R3.render();
     ctx.clearRect(0, 0, W, Hh);
     // ボール・ピン・線は 3D と同じ粗さのドットで描く（文字や計器はくっきり）
@@ -2025,9 +2908,11 @@ window.Golf3D = (function () {
     try {
       if (club === PT || dist(cam3.e[0], cam3.e[1], H.gc.x, H.gc.y) < 60) drawSlope3d();
       drawTee3d();
+      drawStar3d();
       drawPin3d();
       if (state === 'aim' || state === 'swing') drawAim3d();
       drawGolfer3d();
+      drawImpact3d();
       drawBall3d();
       drawParticles3d();
     } finally { ctx = mainCtx; }
@@ -2083,7 +2968,9 @@ window.Golf3D = (function () {
       ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(q.x - r * 0.3, q.y - r * 0.3, r * 0.35, 0, Math.PI * 2); ctx.fill();
     }
   }
+  let pinTag = null;   // ピンの距離の札の場所（落ちる所の札と重ねない）
   function drawPin3d() {
+    pinTag = null;
     const g = P3(H.pin.x, H.pin.y, 0);
     if (!g) return;
     // カップ
@@ -2108,6 +2995,7 @@ window.Golf3D = (function () {
       const c0 = ctx; ctx = mainCtx;
       ctx.font = '12px DotGothic16, monospace'; ctx.textAlign = 'center';
       const lw = ctx.measureText(label).width + 8;
+      pinTag = { x: tx, y: ty - 12, w: lw };
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(tx - lw / 2, ty - 20, lw, 16);
       ctx.fillStyle = '#ffffff'; ctx.fillText(label, tx, ty - 8);
       ctx = c0;
@@ -2118,7 +3006,8 @@ window.Golf3D = (function () {
     ctx.save();
     if (club === PT) {
       const n = 16, pts = [];
-      for (let i = 0; i <= n; i++) pts.push(P3(ball.x + (pr.x - ball.x) * i / n, ball.y + (pr.y - ball.y) * i / n, 0.03));
+      if (simple()) for (const q of pr.pts) pts.push(P3(q.x, q.y, 0.03));
+      else for (let i = 0; i <= n; i++) pts.push(P3(ball.x + (pr.x - ball.x) * i / n, ball.y + (pr.y - ball.y) * i / n, 0.03));
       ctx.setLineDash([PIXW * 3, PIXW * 3]); ctx.lineDashOffset = -performance.now() / 40;
       ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = Math.max(2, PIXW);
       line3d(pts); ctx.stroke(); ctx.setLineDash([]);
@@ -2135,7 +3024,8 @@ window.Golf3D = (function () {
     ctx.setLineDash([PIXW * 3, PIXW * 3]); ctx.lineDashOffset = -performance.now() / 40;
     line3d(gnd); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(255,240,150,0.6)'; ctx.lineWidth = Math.max(2, PIXW);
+    ctx.strokeStyle = 'rgba(20,20,40,0.25)'; ctx.lineWidth = Math.max(2, PIXW) * 2; line3d(air); ctx.stroke();
+    ctx.strokeStyle = rgba(CLUB_FX[club].col, 0.85); ctx.lineWidth = Math.max(2, PIXW);
     line3d(air); ctx.stroke();
     // 落ちる所の丸
     const L = pr.land, ring = [];
@@ -2148,7 +3038,10 @@ window.Golf3D = (function () {
       const label = `${LIE[lt].name} ${yd(dist(ball.x, ball.y, L.x, L.y))}`;
       const c0 = ctx; ctx = mainCtx;
       ctx.font = '13px DotGothic16, monospace'; ctx.textAlign = 'center';
-      const lw = ctx.measureText(label).width + 10, ly = c.y - Math.max(10, c.s * 4) - 6;
+      const lw = ctx.measureText(label).width + 10;
+      let ly = c.y - Math.max(10, c.s * 4) - 6;
+      if (simple()) ly = c.y + 26;   // ピンやスターにかからないよう下に
+      else if (pinTag && Math.abs(pinTag.x - c.x) < (pinTag.w + lw) / 2 && Math.abs(ly - 5 - pinTag.y) < 24) ly = c.y + 26;
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(c.x - lw / 2, ly - 14, lw, 18);
       ctx.fillStyle = lt === WATER || lt === OB ? '#ff9a8a' : lt === BUNKER ? '#ffe0a0' : '#ffffff';
       ctx.fillText(label, c.x, ly);
@@ -2158,14 +3051,14 @@ window.Golf3D = (function () {
   }
   function drawBall3d() {
     if (trail.length > 1) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = Math.max(2, PIXW);
-      line3d(trail.map((p) => P3(p.x, p.y, p.z)).concat(ball.hidden ? [] : [P3(ball.x, ball.y, ball.z)])); ctx.stroke();
+      drawTrail(trail.map((p) => P3(p.x, p.y, p.z)).concat(ball.hidden ? [] : [P3(ball.x, ball.y, ball.z)]), Math.max(3, PIXW) * (superOn ? 1.9 : 1.2));
     }
     if (ball.hidden) return;
     const sh = P3(ball.x, ball.y, 0.01), b = P3(ball.x, ball.y, ball.z + 0.05);
     if (!b) return;
     const r = Math.max(2.5, PIXW * 1.3, b.s * 0.09);
     if (sh) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(sh.x, sh.y, Math.max(2, sh.s * 0.06), Math.max(1, sh.s * 0.03), 0, 0, Math.PI * 2); ctx.fill(); }
+    drawSpinCharge(b.x, b.y, Math.max(36, b.s * 0.8));
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = Math.max(1, PIXW); ctx.stroke();
@@ -2187,7 +3080,32 @@ window.Golf3D = (function () {
     ctx.fillStyle = 'rgba(8,24,12,0.72)'; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   }
+  // かんたん：ピンまでの距離と、連続パーフェクトだけ
+  function drawHudSimple() {
+    if (state === 'aim' || state === 'swing' || state === 'fly' || state === 'msg') {
+      const d = dist(ball.x, ball.y, H.pin.x, H.pin.y);
+      const hard = lie === ROUGH || lie === BUNKER, tip = (state === 'aim' || state === 'swing') && hard ? `${LIE[lie].name}：${SET.tough ? 'へっちゃら!' : '金色がせまい'}` : '';
+      ctx.font = '12px DotGothic16, monospace';
+      const w = Math.max(116, tip ? ctx.measureText(tip).width + 18 : 0);
+      panel(8, 8, w, tip ? 100 : 82);
+      ctx.fillStyle = rgba(SET.col); ctx.fillRect(9, 9, 4, (tip ? 100 : 82) - 2);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#c8e0c0'; ctx.fillText('ピンまで', 17, 27);
+      ctx.fillStyle = '#ffe066'; ctx.font = '22px DotGothic16, monospace'; ctx.fillText(d < 10 ? d.toFixed(1) + 'y' : yd(d), 68, 31);
+      // 連続パーフェクト
+      const on = superReady() && (performance.now() % 500 < 300);
+      for (let i = 0; i < SET.combo; i++) {
+        ctx.fillStyle = i < streak ? (on ? '#fff0b0' : '#ff9a30') : 'rgba(255,255,255,0.2)';
+        ctx.fillRect(17 + i * 14, 45, 11, 11);
+      }
+      ctx.font = '12px DotGothic16, monospace'; ctx.fillStyle = superReady() ? '#ffb050' : '#c8e0c0';
+      ctx.fillText(superReady() ? 'スーパー!' : '連続', 20 + SET.combo * 14, 55);
+      ctx.fillStyle = rgba(SET.col); ctx.fillText(`${SET.name}セット`, 17, 75);
+      if (tip) { ctx.fillStyle = lie === BUNKER ? '#ffe0a0' : '#d0e8b0'; ctx.fillText(tip, 17, 94); }
+    }
+    drawMiniMap();
+  }
   function drawHud() {
+    if (simple()) { drawHudSimple(); return; }
     // 風
     const R = 26, cx = 10 + R, cy = 10 + R;
     panel(8, 8, R * 2 + 4, R * 2 + 22);
@@ -2246,6 +3164,14 @@ window.Golf3D = (function () {
       ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
       ctx.strokeRect(MX(WX(0)), MY(WY(0)), W / cam.s * sc, Hh / cam.s * sc);
     }
+    if ((state === 'aim' || state === 'swing') && club !== PT) {
+      // ねらっている落とし所
+      const t = aimTarget().land;
+      ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(MX(ball.x), MY(ball.y)); ctx.lineTo(MX(t.x), MY(t.y)); ctx.stroke();
+      ctx.beginPath(); ctx.arc(MX(t.x), MY(t.y), 3.5, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (H.star && !H.star.got) { ctx.lineWidth = 1; starShape(MX(H.star.x), MY(H.star.y), 5); }
     ctx.fillStyle = '#e83a3a'; ctx.fillRect(MX(H.pin.x) - 2, MY(H.pin.y) - 2, 4, 4);
     if (!ball.hidden) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(MX(ball.x), MY(ball.y), 2.5, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
@@ -2254,10 +3180,40 @@ window.Golf3D = (function () {
     const w = Math.min(W - 24, 440), h = 22;
     return { x: (W - w) / 2, y: Hh - h - 14, w, h, lo: -0.15, hi: 1.1 };
   }
+  // かんたん：針を金色で止めるだけのゲージ。ねらいどおりの強さは、いつも同じ場所
+  function drawGaugeSimple() {
+    const w = Math.min(W - 24, 460), h = 30, x = (W - w) / 2, y = Hh - h - 14, z = zone();
+    const X = (v) => x + clamp(v, 0, 1) * w;
+    panel(x - 6, y - 26, w + 12, h + 34);
+    ctx.fillStyle = '#26402c'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#5a2a22'; ctx.fillRect(X(GT + z.good), y, X(1) - X(GT + z.good), h);
+    ctx.fillStyle = '#3f8a48'; ctx.fillRect(X(GT - z.good), y, X(GT + z.good) - X(GT - z.good), h);
+    const a = X(GT - z.w), b = X(GT + z.w), blink = performance.now() % 600 < 300;
+    ctx.fillStyle = blink ? '#ffd830' : '#ffe880'; ctx.fillRect(a, y - 3, b - a, h + 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '12px DotGothic16, monospace';
+    ctx.textAlign = 'left'; ctx.fillText('よわい', x + 6, y + 20);
+    ctx.textAlign = 'right'; if (X(1) - X(GT + z.good) > 40) ctx.fillText('つよい', x + w - 4, y + 20);
+    // 案内
+    ctx.font = '14px DotGothic16, monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff';
+    ctx.fillText(state === 'aim' ? 'ボタンを押すと針が動く' : swing.phase === 'osc' ? '金色で止める!' : '', x, y - 9);
+    if (shotsMade < 4) {
+      const m = X(GT), t = y - 8 - Math.abs(Math.sin(performance.now() / 200)) * 5;
+      ctx.textAlign = 'center'; ctx.font = '18px DotGothic16, monospace';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#10200c'; ctx.strokeText('ここ!', m, t - 10);
+      ctx.fillStyle = '#ffe066'; ctx.fillText('ここ!', m, t - 10);
+      ctx.beginPath(); ctx.moveTo(m, t + 3); ctx.lineTo(m - 6, t - 5); ctx.lineTo(m + 6, t - 5); ctx.closePath(); ctx.fill();
+    }
+    if (state === 'swing') {
+      const n = X(swing.g);
+      ctx.fillStyle = '#000'; ctx.fillRect(n - 4, y - 7, 8, h + 14);
+      ctx.fillStyle = '#fff'; ctx.fillRect(n - 2, y - 6, 4, h + 12);
+    }
+  }
   function drawGauge() {
+    if (simple()) { drawGaugeSimple(); return; }
     const g = gaugeGeom();
     const X = (v) => g.x + (v - g.lo) / (g.hi - g.lo) * g.w;
-    const timed = club !== PT && opts.swing === 'normal';
+    const timed = club !== PT && !simple();
     panel(g.x - 6, g.y - 22, g.w + 12, g.h + 28);
     // 地
     const grd = ctx.createLinearGradient(X(0), 0, X(1.1), 0);
@@ -2305,8 +3261,10 @@ window.Golf3D = (function () {
     }
   }
   function drawPopups() {
+    if (impact && impact.at) drawImpactWord(impact.at.x, impact.at.y, impactSize());
+    if (flash > 0) { ctx.fillStyle = `rgba(255,236,150,${flash * 0.35})`; ctx.fillRect(0, 0, W, Hh); }
     ctx.textAlign = 'center';
-    let y = Hh * 0.38;
+    let y = Hh * (state === 'holed' ? 0.2 : 0.38);
     for (const p of popups) {
       const a = clamp(Math.min(p.t / 0.15, (p.life - p.t) / 0.3), 0, 1);
       ctx.globalAlpha = a;
@@ -2337,7 +3295,7 @@ window.Golf3D = (function () {
     ctx.fillText('タップで始める', W / 2, y + h - 10);
     ctx.globalAlpha = 1;
   }
-  const introLen = () => (H && H.note ? 5 : 3);
+  const introLen = () => (H && H.note ? 3.5 : 2);
   function wrapText(t, maxW) {
     if (!t) return [];
     const out = []; let cur = '';
@@ -2356,24 +3314,46 @@ window.Golf3D = (function () {
     ctx.fillText(m.sub, W / 2, y + 68);
   }
 
+  // コース上のスターをとる
+  function checkStar() {
+    const S = H.star;
+    if (!S || S.got || ball.hidden || ball.z > 6 || dist(ball.x, ball.y, S.x, S.y) > S.r) return;
+    S.got = true; sfx.star(); burst(S.x, S.y, '#ffd830', 20, 8, 2);
+    popup('スターゲット!', '#ffd830', 1.4, 56);
+  }
+
   // ---- ループ ----
   let lastT = 0;
   function endIntro() { if (state === 'intro') { state = 'aim'; updateClub(); } }
   function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000 || 0);
     lastT = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  function update(dt) {
     if (state === 'intro') { introT += dt; if (introT > introLen()) endIntro(); }
     updateSwing(dt);
-    followT += dt;
+    updateImpact(dt);
+    followT += dt; flash = Math.max(0, flash - dt * 4);
     holdRepeat(dt);
     if (state === 'fly') {
-      const n = 6;
-      for (let i = 0; i < n && state === 'fly'; i++) stepBall(dt / n * 1.15);
+      // カップの近くはスローで見せる。押していれば早送り
+      const near = ball.putt && dist(ball.x, ball.y, H.pin.x, H.pin.y) < 1.2 && dist(shotFrom.x, shotFrom.y, H.pin.x, H.pin.y) > 2.5;
+      if (hitStop > 0) { hitStop -= dt; dt = 0; }   // 当たった瞬間、ほんの少し止める
+      flySparks(dt);
+      if (ball.hold > 0 && ball.kick && !ff && rnd() < dt * 45) {
+        const v = Math.hypot(ball.kick.x, ball.kick.y) || 1, w = 5 + rnd() * 4;
+        particles.push({ x: ball.x, y: ball.y, z: 0.1, vx: -ball.kick.x / v * w + (rnd() - 0.5) * 3, vy: -ball.kick.y / v * w + (rnd() - 0.5) * 3, vz: 3 + rnd() * 3, t: 0, life: 0.45, color: rnd() < 0.5 ? '#a8e070' : rgba(SPIN_COL[ball.sh]) });
+      }
+      physT += dt * 1.15 * (near ? 0.45 : ff ? 3.5 : 1);
+      while (physT >= STEP && state === 'fly') { physT -= STEP; stepBall(ball, STEP); checkStar(); }
       if (state === 'fly') {
-        if (ball.z > 0 || ball.vz > 0) { if (trail.length === 0 || dist(trail[trail.length - 1].x, trail[trail.length - 1].y, ball.x, ball.y) > 1.5) trail.push({ x: ball.x, y: ball.y, z: ball.z }); }
-        if (ball.z <= 0 && ball.vz <= 0 && Math.hypot(ball.vx, ball.vy) < 0.06) {
+        if (ball.z > 0 || ball.vz > 0 || ball.spun) { if (trail.length === 0 || dist(trail[trail.length - 1].x, trail[trail.length - 1].y, ball.x, ball.y) > (ball.spun ? 0.4 : 1.5)) trail.push({ x: ball.x, y: ball.y, z: ball.z }); }
+        if (!(ball.hold > 0) && ball.z <= 0 && ball.vz <= 0 && Math.hypot(ball.vx, ball.vy) < 0.06) {
           stopT += dt;
-          if (stopT > 0.35) ballStopped();
+          if (stopT > (ff ? 0.1 : 0.3)) ballStopped();
         } else stopT = 0;
       }
     } else if (state === 'msg') {
@@ -2386,70 +3366,64 @@ window.Golf3D = (function () {
     popups = popups.filter((p) => p.t < p.life);
     if (state !== 'fly' && state !== 'msg') trail = trail.length && state === 'aim' ? [] : trail;
     updateCam(dt);
-    draw();
-    requestAnimationFrame(frame);
   }
 
-  // ---- 球すじの操作 ----
-  const $spinBtn = $('spinBtn'), $spinPop = $('spinPop'), $spinPad = $('spinPad'), $spinMini = $('spinMini'), $spinLbl = $('spinLbl');
+  // ---- 球すじの操作（十字ボタン。1 回押すごとに 1 段、まん中で「ふつう」にもどす） ----
+  const $spin = $('spin'), $spinBall = $('spinBall'), $spinLbl = $('spinLbl');
   function spinText() {
-    const h = spin.h > 0 ? (spin.h > 0.5 ? 'とても高い' : '高い') : spin.h < 0 ? (spin.h < -0.5 ? 'とても低い' : '低い') : '';
-    const c = spin.c < 0 ? (spin.c < -0.5 ? '左へ大きく' : '左へ') : spin.c > 0 ? (spin.c > 0.5 ? '右へ大きく' : '右へ') : '';
-    return [h, c].filter(Boolean).join('・') || 'ふつう';
+    const c = spin.c ? (Math.abs(spin.c) > 0.5 ? '大きく' : '') + (spin.c < 0 ? '左曲げ' : '右曲げ') : '';
+    const k = SET.easySpin ? 0.5 : 1, h = spin.h >= k ? (spin.h > k ? '強い' : '') + 'バックスピン' : spin.h <= -k ? (spin.h < -k ? '強い' : '') + 'トップスピン' : spin.h > 0 ? '高い' : spin.h < 0 ? '低い' : '';
+    return [c, h].filter(Boolean).join('・') || 'ふつう';
   }
-  function drawBallFace(cv, size, big) {
-    const d = Math.min(window.devicePixelRatio || 1, 3);
-    if (cv.width !== Math.round(size * d)) { cv.width = Math.round(size * d); cv.height = Math.round(size * d); }
-    const c = cv.getContext('2d');
+  function drawSpin() {
+    const size = 44, d = Math.min(window.devicePixelRatio || 1, 3), px = Math.round(size * d);
+    if ($spinBall.width !== px) { $spinBall.width = px; $spinBall.height = px; }
+    const c = $spinBall.getContext('2d'), m = size / 2;
     c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, size, size);
-    const m = size / 2, r = size * (big ? 0.36 : 0.42);
-    c.fillStyle = '#f4f4ee'; c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#8a8a80'; c.lineWidth = 1; c.stroke();
-    // 格子の点
-    const st = r * 0.62;
-    c.fillStyle = 'rgba(0,0,0,0.25)';
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { c.beginPath(); c.arc(m + i * st / 2, m - j * st / 2, big ? 2.5 : 1.2, 0, Math.PI * 2); c.fill(); }
-    c.strokeStyle = 'rgba(0,0,0,0.2)';
-    c.beginPath(); c.moveTo(m - r, m); c.lineTo(m + r, m); c.moveTo(m, m - r); c.lineTo(m, m + r); c.stroke();
-    const px = m + spin.c * st, py = m - spin.h * st;
-    c.fillStyle = '#e83a3a'; c.beginPath(); c.arc(px, py, big ? 9 : 4.5, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#fff'; c.lineWidth = big ? 2 : 1; c.stroke();
-    if (big) {
-      c.fillStyle = '#ffe066'; c.font = '13px DotGothic16, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('▲ 高い球', m, m - r - 12); c.fillText('▼ 低い球', m, m + r + 12);
-      c.save(); c.translate(m - r - 14, m); c.rotate(-Math.PI / 2); c.fillText('◀ 左へ曲げる', 0, 0); c.restore();
-      c.save(); c.translate(m + r + 14, m); c.rotate(Math.PI / 2); c.fillText('右へ曲げる ▶', 0, 0); c.restore();
+    c.fillStyle = '#f4f4ee'; c.beginPath(); c.arc(m, m, 19, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (!i || !j) { c.beginPath(); c.arc(m + i * 6, m + j * 6, 1.4, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#e83a3a'; c.beginPath(); c.arc(m + spin.c * 12, m - spin.h * 12, 5, 0, Math.PI * 2); c.fill();
+    $spinLbl.textContent = spinText();
+    $spin.classList.toggle('set', !!(spin.c || spin.h));
+    for (const b of $spin.querySelectorAll('button[data-c]')) {
+      const dc = +b.dataset.c, dh = +b.dataset.h, v = dc ? spin.c * dc : spin.h * dh;
+      b.classList.toggle('on', v > 0); setOff(b, v >= 1);
     }
-    return { m, st };
   }
-  function spinShort() {
-    const h = spin.h > 0.5 ? '超高' : spin.h > 0 ? '高' : spin.h < -0.5 ? '超低' : spin.h < 0 ? '低' : '';
-    const c = spin.c < -0.5 ? '←←' : spin.c < 0 ? '←' : spin.c > 0.5 ? '→→' : spin.c > 0 ? '→' : '';
-    return (h + ' ' + c).trim() || '球すじ';
-  }
-  function drawSpinMini() { drawBallFace($spinMini, 40, false); $spinLbl.textContent = spinShort(); $spinBtn.classList.toggle('set', !!(spin.c || spin.h)); }
-  let padGeom = null;
-  function drawSpinPad() { if (!$spinPop.classList.contains('hidden')) padGeom = drawBallFace($spinPad, 200, true); $('spinTxt').textContent = spinText(); }
-  function openSpin() { if (state !== 'aim' || club === PT) return; $spinPop.classList.remove('hidden'); drawSpinPad(); }
-  function closeSpin() { $spinPop.classList.add('hidden'); }
-  $spinBtn.addEventListener('click', () => { audio(); if ($spinPop.classList.contains('hidden')) openSpin(); else closeSpin(); });
-  let padDrag = false;
-  function padAt(e) {
-    const r = $spinPad.getBoundingClientRect();
-    const x = (e.clientX - r.left) * 200 / r.width, y = (e.clientY - r.top) * 200 / r.height;
-    setSpin((x - padGeom.m) / padGeom.st, (padGeom.m - y) / padGeom.st);
-  }
-  $spinPad.addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); padDrag = true; $spinPad.setPointerCapture(e.pointerId); padAt(e); });
-  $spinPad.addEventListener('pointermove', (e) => { if (padDrag) padAt(e); });
-  $spinPad.addEventListener('pointerup', () => { padDrag = false; });
-  $spinPad.addEventListener('pointercancel', () => { padDrag = false; });
-  $('spinReset').addEventListener('click', () => setSpin(0, 0));
-  $('spinOk').addEventListener('click', () => closeSpin());
-  drawSpinMini();
+  $spin.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button');
+    if (!b || state !== 'aim') return;
+    e.preventDefault(); audio();
+    if (b.dataset.c) setSpin(spin.c + b.dataset.c * 0.5, spin.h + b.dataset.h * 0.5); else setSpin(0, 0);
+  });
+  drawSpin();
+
+  // ---- iPhone の拡大を止める ----
+  // Safari は user-scalable=no を無視するので、タップの終わりで既定の動き（ダブルタップの拡大）を止め、
+  // かわりにボタンの click をここで起こす。リンクと、パネルのスクロールはそのまま
+  let tapAt = null;
+  document.addEventListener('touchstart', (e) => {
+    tapAt = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el || !e.cancelable || el.closest('a')) return;
+    const t = e.changedTouches[0], moved = !tapAt || Math.hypot(t.clientX - tapAt.x, t.clientY - tapAt.y) > 10;
+    if (moved && overlay.contains(el)) return;
+    e.preventDefault();
+    const b = el.closest('button'), r = b && b.getBoundingClientRect();
+    if (tapAt && b && t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top && t.clientY <= r.bottom) b.click();
+  }, { passive: false });
+  // 2 本指の拡大
+  for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('dblclick', (e) => e.preventDefault());
 
   // ---- 入力 ----
   function rotateAim(deg) {
     if (state !== 'aim') return;
+    if (simple()) { turnCustom(plan().dir + deg * Math.PI / 180); return; }
     aim += deg * Math.PI / 180;
   }
   // 押しっぱなしで回し続ける
@@ -2465,7 +3439,7 @@ window.Golf3D = (function () {
   function bindHold(el, dir) {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault(); audio();
-      if (el.disabled) return;
+      if (isOff(el)) return;
       rotateAim(dir * (club === PT ? 0.5 : 1));
       hold = { dir, t: 0 }; el.classList.add('hit');
     });
@@ -2484,9 +3458,9 @@ window.Golf3D = (function () {
   canvas.addEventListener('pointerdown', (e) => {
     audio();
     if (state === 'intro') { endIntro(); return; }
-    if (state === 'swing') { swingPress(); return; }
+    if (state === 'swing' || state === 'fly') { swingPress(); return; }
     if (state !== 'aim') return;
-    dragging = { x: e.clientX, y: e.clientY, aim0: aim, lift0: cam3.lift, moved: false, axis: null }; canvas.setPointerCapture(e.pointerId);
+    dragging = { x: e.clientX, y: e.clientY, aim0: simple() && plan() && !plan().putt ? plan().dir : aim, lift0: cam3.lift, moved: false, axis: null }; canvas.setPointerCapture(e.pointerId);
     if (!view3d) aimAt(e);
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -2495,7 +3469,10 @@ window.Golf3D = (function () {
     // 3D：横にドラッグすると向きを回す。縦にドラッグすると視点が上がる（下へ引くと上から見下ろす）
     const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
     if (!dragging.axis && Math.hypot(dx, dy) > 8) { dragging.moved = true; dragging.axis = Math.abs(dy) > Math.abs(dx) ? 'v' : 'h'; }
-    if (dragging.axis === 'h') aim = dragging.aim0 + dx / W * R3.fov * (W / Hh) * (club === PT ? 0.35 : 0.7);
+    if (dragging.axis === 'h') {
+      const a = dragging.aim0 + dx / W * R3.fov * (W / Hh) * (club === PT ? 0.35 : 0.7);
+      if (simple()) turnCustom(a); else aim = a;
+    }
     else if (dragging.axis === 'v') cam3.lift = clamp(dragging.lift0 + dy / (Hh * 0.6), 0, 1);
   });
   canvas.addEventListener('pointerup', (e) => {
@@ -2524,11 +3501,13 @@ window.Golf3D = (function () {
     const r = canvas.getBoundingClientRect();
     if (view3d) {
       const p = pick3d(e.clientX - r.left, e.clientY - r.top);
-      if (p && dist(p.x, p.y, ball.x, ball.y) > 1) aim = Math.atan2(p.y - ball.y, p.x - ball.x);
+      if (p && simple()) aimCustom(p.x, p.y);
+      else if (p && dist(p.x, p.y, ball.x, ball.y) > 1) aim = Math.atan2(p.y - ball.y, p.x - ball.x);
       return;
     }
     const x = WX(e.clientX - r.left), y = WY(e.clientY - r.top);
     if (dist(x, y, ball.x, ball.y) < 1) return;
+    if (simple()) { aimCustom(x, y); return; }
     aim = Math.atan2(y - ball.y, x - ball.x);
   }
 
@@ -2546,16 +3525,25 @@ window.Golf3D = (function () {
     if (k === ' ' || k === 'Enter') { e.preventDefault(); if (!e.repeat) swingPress(); return; }
     if (k === 'Escape') { e.preventDefault(); if (state === 'swing') cancelSwing(); else openMenu(); return; }
     const fine = e.shiftKey ? 0.2 : 1;
+    if (simple()) {
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); rotateAim((k === 'ArrowLeft' ? -1 : 1) * fine); }
+      else if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); if (state === 'aim') turnCustom(plan().dir, (k === 'ArrowUp' ? 5 : -5) * fine); }
+      else if (spinKey(k)) return;
+      else if (k === 'c' || k === 'C' || k === 'Tab') { e.preventDefault(); $planBtn.click(); }
+      return;
+    }
     const step = (club === PT ? 0.5 : 1) * fine;
     if (k === 'ArrowLeft' || k === 'a' || k === 'A') { e.preventDefault(); rotateAim(-step); }
     else if (k === 'ArrowRight' || k === 'd' || k === 'D') { e.preventDefault(); rotateAim(step); }
     else if (k === 'ArrowUp' || k === 'w' || k === 'W') { e.preventDefault(); changeClub(-1); }
     else if (k === 'ArrowDown' || k === 's' || k === 'S') { e.preventDefault(); changeClub(1); }
-    else if (k === 'q' || k === 'Q') setSpin(spin.c - 0.5, spin.h);
-    else if (k === 'e' || k === 'E') setSpin(spin.c + 0.5, spin.h);
-    else if (k === 'r' || k === 'R') setSpin(spin.c, spin.h + 0.5);
-    else if (k === 'f' || k === 'F') setSpin(spin.c, spin.h - 0.5);
+    else spinKey(k);
   });
+  function spinKey(k) {
+    const v = { q: [-0.5, 0], e: [0.5, 0], r: [0, 0.5], f: [0, -0.5] }[k.toLowerCase()];
+    if (v) setSpin(spin.c + v[0], spin.h + v[1]);
+    return !!v;
+  }
 
   // ---- 画面（タイトル・メニュー） ----
   function showOverlay(html) { overlay.innerHTML = `<div class="panel">${html}</div>`; overlay.classList.remove('hidden'); }
@@ -2565,30 +3553,56 @@ window.Golf3D = (function () {
       Object.entries(table).map(([k, v]) => `<button data-opt="${name}" data-val="${k}" class="${opts[name] === k ? 'on' : ''}">${v.name}</button>`).join('')
     }</div></div>`;
   }
+  // クラブセットを選ぶ所：目もりと、とくい技
+  function setPicker() {
+    const bar = (label, v) => `<div>${label}<span>${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= v ? 'on' : ''}"></i>`).join('')}</span></div>`;
+    return `<div class="sets" style="--set:${rgba(SET.col)}">${optRow('set', 'クラブセット', SETS)}
+      <div class="setcard"><div class="bars">${['飛距離', '曲げ', 'スピン', simple() ? '金色' : '白い帯'].map((l, i) => bar(l, SET.stat[i])).join('')}</div>
+      <p><b>${SET.skill}</b>${simple() ? SET.desc : SET.desc2}</p></div></div>`;
+  }
   const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   function showTitle() {
     state = 'title';
-    const save = loadSave();
-    const best = getBest();
+    const save = loadSave(), best = getBest(), total = starTotal(), st = starsOf(opts.course);
     showOverlay(`<h1>ひだまりゴルフ</h1>
-      <p class="sub1">ひだまりカントリー倶楽部</p>
-      <ul class="rules">
-        <li>コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ。3D では上下にドラッグ${isTouch ? '' : '（ホイール）'}で上から見下ろせる</li>
-        <li><b>ショット</b>を押すとゲージが動く。もう一度押して<b>パワー</b>。針は右はしまで進んでから戻ってくるので、<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右へ曲がる）</li>
-        <li>右下の<b>球すじ</b>ボタンで、左右に曲げたり、高い球・低い球を打てる（高い球は木をこえてすぐ止まる、低い球は風に強くよく転がる）</li>
-        <li>左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は傾き</li>
-        ${isTouch ? '' : '<li>キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 球の高さ・スペース ショット・V 3D／上から・W/S 視点の高さ・Esc メニュー</li>'}
-      </ul>
-      ${optRow('swing', 'スイング', SWINGS)}
+      ${simple() ? `<div class="how">
+        <div><b>1</b>ボタンを押すと<br>針が動く</div><i>▶</i>
+        <div><b>2</b><span class="gold">金色</span>で<br>もう一度押す</div>
+      </div>` : '<p class="sub1">じっくりモード（3 回押し）</p>'}
       ${optRow('course', 'コース', COURSES)}
-      <p class="bests" id="cdesc">${courseDesc()}</p>
-      ${optRow('set', 'クラブセット', SETS)}
-      <p class="bests" id="sdesc">${SET.desc}</p>
-      ${optRow('wind', '風', WINDS)}
-      <p class="bests">この設定のベストスコア：<b id="tbest">${best || '—'}</b></p>
-      ${save ? `<button class="go" data-act="continue">つづきから（HOLE ${save.scores.length + 1}）</button><br>` : ''}
-      <button class="${save ? 'sub' : 'go'}" data-act="start">▶ ${save ? '最初から' : 'スタート'}</button>
+      <p class="bests">${courseDesc()}</p>
+      ${setPicker()}
+      ${save ? `<button class="go" data-act="continue">▶ つづきから（HOLE ${save.scores.length + 1}・${(SETS[save.set] || SETS.standard).name}）</button><br>` : ''}
+      <button class="${save ? 'sub' : 'go'}" data-act="start">${save ? '最初から' : '▶ 9ホールまわる'}</button>
+      <p class="bests">ベストスコア <b>${best || '—'}</b>　★ ${starSum(opts.course)}/${st.length * 3}</p>
+      <div class="opt"><span class="lbl">1 ホールだけ遊ぶ</span><div class="holes">${st.map((v, i) =>
+        `<button data-hole="${i}" aria-label="${i + 1}番ホール"><b>${i + 1}</b><span>${[1, 2, 4].map((q) => `<i class="${v & q ? 'on' : ''}">★</i>`).join('')}</span></button>`).join('')}</div></div>
+      <div class="opt"><span class="lbl">服（★ ${total} 個：集めるとふえる）</span><div class="row wear">${OUTFITS.map((o, i) =>
+        `<button data-wear="${i}" class="${i === outfit ? 'on' : ''}" ${o.need > total ? 'aria-disabled="true"' : ''} title="${o.name}">${outfitImg(i)}<span>${o.need > total ? '★' + o.need : o.name}</span></button>`).join('')}</div></div>
+      <button class="sub" data-act="settings">せってい・遊び方</button>
       <p><a href="https://mo-kazuya.github.io/MyGame/">← ゲーム一覧へ</a></p>`);
+  }
+  function showSettings() {
+    showOverlay(`<h2>せってい・遊び方</h2>
+      ${optRow('swing', 'そうさ', SWINGS)}
+      <p class="bests">${SWINGS[opts.swing].desc}</p>
+      ${setPicker()}
+      ${simple() ? '' : optRow('wind', '風', WINDS)}
+      <ul class="rules">${(simple() ? [
+        '<b>ねらい</b>ボタンで、安全に行くか、攻めるか、★をとりに行くかを選ぶ',
+        '遠くへ打つとき・ラフ・バンカー・「せめる」は金色がせまい。早く止めると手前の左、遅いと奥の右へ',
+        `<b>パーフェクト ${SET.combo} 連続</b>で、次のショットがよく飛ぶスーパーショットに`,
+        `コースを${isTouch ? 'タップ' : 'クリック'}すると好きな所をねらえる。左右にドラッグで向き、上下にドラッグで上から見る`,
+        `右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。▲を ${SET.easySpin ? 1 : 2} 回で<b>バックスピン</b>、▼を ${SET.easySpin ? 1 : 2} 回で<b>トップスピン</b>。ねらいはキャディが合わせる。木がじゃまなときは、よける球もすすめてくれる`,
+        '飛んでいる間に押すと早送り。池・OB は 1 打罰',
+        ...(isTouch ? [] : ['キー：スペース ショット・C ねらい・←→ 向き・↑↓ 距離・Q/E 曲げる・R/F 高さ・V 3D／上から・Esc メニュー'])] : [
+        `コースを${isTouch ? 'タップ' : 'クリック'}するか ↺↻ で向きを決め、◀▶ でクラブを選ぶ`,
+        '<b>ショット</b>で針が動き、もう一度で<b>パワー</b>。右はしから戻ってくる針を<b>白い帯</b>で押すと真っすぐ飛ぶ（早いと左、遅いと右）',
+        `右下の<b>十字ボタン</b>で、曲げる・高い球・低い球（2 回押すと大きく、まん中でもどす）。▲を ${SET.easySpin ? 1 : 2} 回で<b>バックスピン</b>、▼を ${SET.easySpin ? 1 : 2} 回で<b>トップスピン</b>`,
+        '左上の<b>風</b>で球が流される。池・OB は 1 打罰。グリーンの矢印は下り',
+        ...(isTouch ? [] : ['キー：←→ 向き（Shift で細かく）・↑↓ クラブ・Q/E 曲げる・R/F 高さ・スペース ショット・V 3D／上から・W/S 視点・Esc メニュー'])]
+      ).map((t) => `<li>${t}</li>`).join('')}</ul>
+      <button class="go" data-act="title">もどる</button>`);
   }
   function courseDesc() {
     const c = COURSES[opts.course];
@@ -2603,30 +3617,34 @@ window.Golf3D = (function () {
     showOverlay(`<h2>メニュー</h2>
       <p>HOLE ${holeIdx + 1}（パー${H.par}）・いま ${strokes} 打</p>
       <p class="bests">${COURSES[opts.course].name}・クラブセット：${SET.name}</p>
-      ${scoreCard(holeIdx)}
+      ${single ? '' : scoreCard(holeIdx)}
       <button class="go" data-act="close">ゲームにもどる</button><br>
-      <button class="sub" data-act="title">タイトルへ（次はこのホールから）</button>`);
+      <button class="sub" data-act="title">${single || !scores.length ? 'タイトルへ' : 'タイトルへ（次はこのホールから）'}</button>`);
   }
   function closeMenu() { hideOverlay(); state = menuPrev || 'aim'; updateClub(); }
   overlay.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     audio();
+    if (isOff(b)) return;
     if (b.dataset.opt) {
       opts[b.dataset.opt] = b.dataset.val;
       store.set(b.dataset.opt, b.dataset.val);
-      for (const o of overlay.querySelectorAll(`[data-opt="${b.dataset.opt}"]`)) o.classList.toggle('on', o === b);
       SET = SETS[opts.set];
-      const t = $('tbest'); if (t) t.textContent = getBest() || '—';
-      const cd = $('cdesc'); if (cd) cd.innerHTML = courseDesc();
-      SET = SETS[opts.set];
-      const sd = $('sdesc'); if (sd) sd.textContent = SET.desc;
+      const top = overlay.firstChild.scrollTop;
+      if (overlay.querySelector('[data-act=start]')) showTitle(); else showSettings();
+      overlay.firstChild.scrollTop = top;
       return;
     }
+    if (b.dataset.wear) { wear(+b.dataset.wear); store.set('outfit', outfit); const top = overlay.firstChild.scrollTop; showTitle(); overlay.firstChild.scrollTop = top; return; }
+    if (b.dataset.hole) { useCourse(opts.course); playHole(+b.dataset.hole); return; }
     const act = b.dataset.act;
     if (act === 'start') { useCourse(opts.course); newRound(null); }
     else if (act === 'continue') { const s = loadSave(); if (s) { opts.swing = s.swing; opts.wind = s.wind; opts.course = s.course || 'hidamari'; useCourse(opts.course); opts.set = SETS[s.set] ? s.set : 'standard'; SET = SETS[opts.set]; } newRound(s); }
     else if (act === 'next') { holeIdx++; startHole(); }
+    else if (act === 'retry') playHole(holeIdx);
+    else if (act === 'nextone') playHole(holeIdx + 1);
+    else if (act === 'settings') showSettings();
     else if (act === 'close') closeMenu();
     else if (act === 'title') showTitle();
   });
@@ -2641,7 +3659,7 @@ window.Golf3D = (function () {
   showTitle();
   requestAnimationFrame((t) => { lastT = t; frame(t); });
   // テスト用
-  window.__golf = { get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, get swing() { return swing; }, setSet(k) { opts.set = k; SET = SETS[k]; }, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
+  window.__golf = { ZONE, update, playHole, get plans() { return plans; }, get planIdx() { return planIdx; }, usePlan, zone, ghost, tryPlan, judge, press: swingPress, get streak() { return streak; }, set streak(v) { streak = v; }, get scores() { return scores; }, set shots(v) { shotsMade = v; }, setOpt(k, v) { opts[k] = v; SET = SETS[opts.set]; useCourse(opts.course); }, GT, needleSpeed, planShots, get state() { return state; }, get ball() { return ball; }, get H() { return H; }, get strokes() { return strokes; }, get club() { return club; }, set club(v) { club = v; updateClub(); }, get aim() { return aim; }, set aim(v) { aim = v; }, shoot, prepHole, terrainAt, carryOf, predict, useCourse, heightAt, get swing() { return swing; }, setSet(k) { opts.set = k; SET = SETS[k]; }, jump(i) { holeIdx = i; startHole(); }, setSpin, get spin() { return spin; }, get putMax() { return putMax; }, get lie() { return lie; }, COURSE, CLUBS, get wind() { return wind; }, set windNone(v) { wind = { x: 0, y: 0, v: 0, a: 0 }; } };
 })();
 
 </script>
