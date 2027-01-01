@@ -21,10 +21,11 @@
   }
   const MODES = { race: { name: '1レース' }, gp: { name: 'グランプリ', sub: '3戦の合計点' }, time: { name: 'タイムアタック', sub: 'ひとりで走る' } };
   const GAS = { auto: { name: '自動' }, manual: { name: '手動' } };
+  const STEER = { wheel: { name: 'ハンドル' }, button: { name: '◀ ▶' } };   // スマホのハンドル操作
   const COURSES = {};
   for (const c of RaceCourse.COURSES) COURSES[c.id] = { name: c.name, sub: c.level, desc: c.desc, def: c };
-  const opts = { mode: 'race', course: 'coast', car: 'balance', level: 'normal', gas: isTouch ? 'auto' : 'manual' };
-  const TABLES = { mode: MODES, course: COURSES, car: RaceSim.CARS, level: RaceSim.LEVELS, gas: GAS };
+  const opts = { mode: 'race', course: 'coast', car: 'balance', level: 'normal', gas: isTouch ? 'auto' : 'manual', steer: 'wheel' };
+  const TABLES = { mode: MODES, course: COURSES, car: RaceSim.CARS, level: RaceSim.LEVELS, gas: GAS, steer: STEER };
   for (const k in opts) { const v = store.get('opt.' + k, opts[k]); if (Object.prototype.hasOwnProperty.call(TABLES[k], v)) opts[k] = v; }
 
   const fmt = t => { const d = Math.round(t * 100); return `${Math.floor(d / 6000)}:${String(Math.floor(d / 100) % 60).padStart(2, '0')}.${String(d % 100).padStart(2, '0')}`; };
@@ -91,6 +92,7 @@
   }
   function setBody() {
     document.body.classList.toggle('touch', isTouch);
+    document.body.classList.toggle('wheel', isTouch && opts.steer === 'wheel');
     document.body.classList.toggle('auto', opts.gas === 'auto');
     document.body.classList.toggle('demo', state === 'title');
     document.body.classList.toggle('time', opts.mode === 'time');
@@ -123,9 +125,9 @@
       ${row('car', '車', (o, v) => `<canvas data-car="${v}" width="120" height="77"></canvas>${o.name}`)}
       <p class="desc">${RaceSim.CARS[opts.car].desc}</p>
       ${opts.mode === 'time' ? '' : row('level', 'ライバルの強さ')}
-      ${row('gas', 'アクセル')}
+      ${isTouch ? `<div class="pair">${row('steer', 'ハンドル操作')}${row('gas', 'アクセル')}</div>` : row('gas', 'アクセル')}
       <button class="go" data-act="start">スタート</button>
-      <p class="keys">${isTouch ? '◀ ▶ でハンドル。きついカーブの前ではブレーキ' : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>前の車のすぐ後ろを走るとターボがたまります</p>
+      <p class="keys">${isTouch ? (opts.steer === 'wheel' ? 'ハンドルを指で回す。離すとまっすぐに戻ります' : '◀ ▶ で曲がる。きついカーブの前ではブレーキ') : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>前の車のすぐ後ろを走るとターボがたまります</p>
       <a href="../index.html">← ゲーム一覧へ</a>`, {
       set(b) {
         const k = b.dataset.key, v = b.dataset.val; opts[k] = v; store.set('opt.' + k, v);
@@ -192,7 +194,7 @@
   const keys = {}, held = {};    // held: 指ごとに押しているボタン
   const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', KeyZ: 'gas', ArrowDown: 'brake', KeyS: 'brake', KeyX: 'brake', Space: 'turbo', ShiftLeft: 'turbo', ShiftRight: 'turbo' };
   const down = k => !!keys[k] || Object.values(held).includes(k);
-  function release() { for (const k in keys) keys[k] = false; for (const k in held) delete held[k]; lightPad(); }
+  function release() { for (const k in keys) keys[k] = false; for (const k in held) delete held[k]; grip = null; wheelAt = 0; showWheel(); lightPad(); }
   function lightPad() { document.querySelectorAll('#pad button').forEach(b => b.classList.toggle('hit', Object.values(held).includes(b.dataset.key))); }
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -206,6 +208,38 @@
     if (k) { keys[k] = true; e.preventDefault(); }
   });
   window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
+  // 画面のハンドル。つかんだところが指についてくるように回し、離すとまっすぐに戻る
+  const WHEEL_MAX = 100;         // いっぱいに切ったときの角度（度）
+  const WHEEL_BACK = 520;        // 離したときに戻る速さ（度／秒）
+  const wheel = $('wheel'), wheelSvg = wheel.firstElementChild;
+  let grip = null, wheelAt = 0;
+  function showWheel() { wheelSvg.style.transform = `rotate(${wheelAt.toFixed(1)}deg)`; wheel.classList.toggle('hit', !!grip); }
+  wheel.addEventListener('pointerdown', e => {
+    if (grip) return;
+    e.preventDefault(); audio();
+    const b = wheel.getBoundingClientRect(), r = b.width / 2, cx = b.left + r, cy = b.top + r;
+    // 真ん中をつかんだときは角度が決まらないので、左右へのずらしで回す
+    grip = { id: e.pointerId, cx, cy, r, x: e.clientX, a: Math.atan2(e.clientY - cy, e.clientX - cx), hub: Math.hypot(e.clientX - cx, e.clientY - cy) < r * 0.4, raw: wheelAt };
+    showWheel();
+  });
+  window.addEventListener('pointermove', e => {
+    if (!grip || e.pointerId !== grip.id) return;
+    const dx = e.clientX - grip.cx, dy = e.clientY - grip.cy;
+    if (grip.hub) grip.raw += (e.clientX - grip.x) / grip.r * 90;
+    else if (Math.hypot(dx, dy) > grip.r * 0.2) {
+      const a = Math.atan2(dy, dx); let d = a - grip.a;
+      if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+      grip.raw += d * 180 / Math.PI; grip.a = a;
+    }
+    grip.x = e.clientX;
+    wheelAt = grip.raw = Math.max(-WHEEL_MAX, Math.min(WHEEL_MAX, grip.raw));   // 切りすぎた分はためず、戻すとすぐ効く
+    showWheel();
+  });
+  for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, e => { if (grip && e.pointerId === grip.id) { grip = null; showWheel(); } });
+  function wheelBack(dt) {
+    if (grip || !wheelAt) return;
+    wheelAt = Math.sign(wheelAt) * Math.max(0, Math.abs(wheelAt) - WHEEL_BACK * dt); showWheel();
+  }
   const pad = $('pad');
   const padKey = e => { const b = document.elementFromPoint(e.clientX, e.clientY); const t = b && b.closest('#pad button'); return t ? t.dataset.key : null; };
   pad.addEventListener('pointerdown', e => { const k = padKey(e); if (!k) return; e.preventDefault(); audio(); held[e.pointerId] = k; lightPad(); });
@@ -240,6 +274,7 @@
   }
   function update(dt) {
     if (state === 'pause' || state === 'result') return;
+    wheelBack(dt);
     if (state === 'count') {
       const b = Math.ceil(count); count -= dt;
       const c = Math.ceil(count);
@@ -250,6 +285,7 @@
       return;
     }
     const input = { left: down('left'), right: down('right'), brake: down('brake'), turbo: down('turbo'), gas: opts.gas === 'auto' || down('gas') };
+    if (wheelAt && !input.left && !input.right) input.aim = wheelAt / WHEEL_MAX;
     S.step(input, dt);
     const ev = S.events.splice(0);
     if (state !== 'title') ev.forEach(handle);

@@ -64,6 +64,12 @@ body.demo .stat, body.demo #pause, body.demo #map, body.demo #meter { visibility
 #pad .gas, #pad .brake { grid-row: 2; }
 #pad button.hit { filter: brightness(1.6); transform: scale(0.97); }
 body.touch #pad { display: grid; }
+#wheel { display: none; grid-column: 1 / 3; grid-row: 1 / 3; place-self: center; width: 164px; height: 164px; border-radius: 50%; touch-action: none; }
+#wheel svg { display: block; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
+#wheel.hit svg { filter: brightness(1.3); }
+body.wheel #wheel { display: block; }
+body.wheel #pad [data-key=left], body.wheel #pad [data-key=right] { display: none; }
+body.wheel #pad { grid-template-rows: 78px 78px; }
 body.auto #pad .gas { display: none; }
 body.auto #pad .brake { grid-column: 3 / 5; }
 body.demo #pad { display: none; }
@@ -79,6 +85,8 @@ body.demo #pad { display: none; }
   }
   body.demo.touch #pad { display: none; }
   #pad button { pointer-events: auto; opacity: 0.72; }
+  body.touch.wheel #pad { grid-template-rows: 70px 70px; }
+  #wheel { pointer-events: auto; opacity: 0.85; width: 160px; height: 160px; place-self: end start; }
   #pad .turbo, body.auto #pad .brake { grid-column: 4 / 6; }
   #pad .brake { grid-column: 4; } #pad .gas { grid-column: 5; }
   #msg { top: 12%; } #msg.big { font-size: 64px; }
@@ -101,6 +109,7 @@ body.demo #pad { display: none; }
 .panel .opt button.on { background: #a03c48; border-color: #ffd060; }
 .panel .opt button canvas { display: block; margin: 0 auto 2px; width: 60px; height: 38px; }
 .panel .opt small { display: block; font-size: 12px; color: #e4d4f0; }
+.panel .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .panel .desc { min-height: 1.5em; margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: #e4d4f0; }
 .panel .rec { font-size: 13px; color: #ffc49c; margin: 4px 0; }
 .panel button.go { margin: 8px 4px 4px; min-width: 160px; padding: 10px 18px; font-size: 18px; background: #c84a38; border: 2px solid #ffe0b0; border-radius: 6px; }
@@ -118,7 +127,7 @@ body.demo #pad { display: none; }
   .panel td { padding: 2px 5px; font-size: 14px; }
 }
 @media (max-width: 480px) { #top { gap: 11px; } .stat b { font-size: 17px; } #meter .speed b { font-size: 32px; } #meter { width: 112px; } #map { width: 88px; height: 88px; } #msg { font-size: 28px; } }
-@media (max-width: 350px) { #bestbox { display: none; } }
+@media (max-width: 350px) { #bestbox { display: none; } .panel .row { gap: 4px; } .panel .opt button { font-size: 12px; letter-spacing: -0.06em; } .panel .opt small { font-size: 11px; } .panel .pair { gap: 8px; } }
 
 </style>
 </head>
@@ -143,6 +152,16 @@ body.demo #pad { display: none; }
   <div id="msg"></div>
 </div>
 <div id="pad">
+  <div id="wheel" role="img" aria-label="ハンドル">
+    <svg viewBox="-50 -50 100 100" aria-hidden="true">
+      <circle r="41" fill="none" stroke="#0c0a14" stroke-width="15"/>
+      <circle r="41" fill="none" stroke="#4c4464" stroke-width="10"/>
+      <circle r="44" fill="none" stroke="#8c80b0" stroke-width="1.5"/>
+      <path d="M-37 -5 H37 V7 H9 L6 37 H-6 L-9 7 H-37 Z" fill="#322850" stroke="#0c0a14" stroke-width="2"/>
+      <circle r="13" fill="#c84a38" stroke="#ffe0b0" stroke-width="2"/>
+      <path d="M-5 -46 H5 V-36 H-5 Z" fill="#ffd060"/>
+    </svg>
+  </div>
   <button data-key="left" aria-label="左">◀</button>
   <button data-key="right" aria-label="右">▶</button>
   <button data-key="brake" class="brake">ブレーキ</button>
@@ -863,10 +882,11 @@ const RaceDraw = (function () {
   }
   const MODES = { race: { name: '1レース' }, gp: { name: 'グランプリ', sub: '3戦の合計点' }, time: { name: 'タイムアタック', sub: 'ひとりで走る' } };
   const GAS = { auto: { name: '自動' }, manual: { name: '手動' } };
+  const STEER = { wheel: { name: 'ハンドル' }, button: { name: '◀ ▶' } };   // スマホのハンドル操作
   const COURSES = {};
   for (const c of RaceCourse.COURSES) COURSES[c.id] = { name: c.name, sub: c.level, desc: c.desc, def: c };
-  const opts = { mode: 'race', course: 'coast', car: 'balance', level: 'normal', gas: isTouch ? 'auto' : 'manual' };
-  const TABLES = { mode: MODES, course: COURSES, car: RaceSim.CARS, level: RaceSim.LEVELS, gas: GAS };
+  const opts = { mode: 'race', course: 'coast', car: 'balance', level: 'normal', gas: isTouch ? 'auto' : 'manual', steer: 'wheel' };
+  const TABLES = { mode: MODES, course: COURSES, car: RaceSim.CARS, level: RaceSim.LEVELS, gas: GAS, steer: STEER };
   for (const k in opts) { const v = store.get('opt.' + k, opts[k]); if (Object.prototype.hasOwnProperty.call(TABLES[k], v)) opts[k] = v; }
 
   const fmt = t => { const d = Math.round(t * 100); return `${Math.floor(d / 6000)}:${String(Math.floor(d / 100) % 60).padStart(2, '0')}.${String(d % 100).padStart(2, '0')}`; };
@@ -933,6 +953,7 @@ const RaceDraw = (function () {
   }
   function setBody() {
     document.body.classList.toggle('touch', isTouch);
+    document.body.classList.toggle('wheel', isTouch && opts.steer === 'wheel');
     document.body.classList.toggle('auto', opts.gas === 'auto');
     document.body.classList.toggle('demo', state === 'title');
     document.body.classList.toggle('time', opts.mode === 'time');
@@ -965,9 +986,9 @@ const RaceDraw = (function () {
       ${row('car', '車', (o, v) => `<canvas data-car="${v}" width="120" height="77"></canvas>${o.name}`)}
       <p class="desc">${RaceSim.CARS[opts.car].desc}</p>
       ${opts.mode === 'time' ? '' : row('level', 'ライバルの強さ')}
-      ${row('gas', 'アクセル')}
+      ${isTouch ? `<div class="pair">${row('steer', 'ハンドル操作')}${row('gas', 'アクセル')}</div>` : row('gas', 'アクセル')}
       <button class="go" data-act="start">スタート</button>
-      <p class="keys">${isTouch ? '◀ ▶ でハンドル。きついカーブの前ではブレーキ' : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>前の車のすぐ後ろを走るとターボがたまります</p>
+      <p class="keys">${isTouch ? (opts.steer === 'wheel' ? 'ハンドルを指で回す。離すとまっすぐに戻ります' : '◀ ▶ で曲がる。きついカーブの前ではブレーキ') : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>前の車のすぐ後ろを走るとターボがたまります</p>
       <a href="https://mo-kazuya.github.io/MyGame/">← ゲーム一覧へ</a>`, {
       set(b) {
         const k = b.dataset.key, v = b.dataset.val; opts[k] = v; store.set('opt.' + k, v);
@@ -1034,7 +1055,7 @@ const RaceDraw = (function () {
   const keys = {}, held = {};    // held: 指ごとに押しているボタン
   const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', KeyZ: 'gas', ArrowDown: 'brake', KeyS: 'brake', KeyX: 'brake', Space: 'turbo', ShiftLeft: 'turbo', ShiftRight: 'turbo' };
   const down = k => !!keys[k] || Object.values(held).includes(k);
-  function release() { for (const k in keys) keys[k] = false; for (const k in held) delete held[k]; lightPad(); }
+  function release() { for (const k in keys) keys[k] = false; for (const k in held) delete held[k]; grip = null; wheelAt = 0; showWheel(); lightPad(); }
   function lightPad() { document.querySelectorAll('#pad button').forEach(b => b.classList.toggle('hit', Object.values(held).includes(b.dataset.key))); }
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1048,6 +1069,38 @@ const RaceDraw = (function () {
     if (k) { keys[k] = true; e.preventDefault(); }
   });
   window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
+  // 画面のハンドル。つかんだところが指についてくるように回し、離すとまっすぐに戻る
+  const WHEEL_MAX = 100;         // いっぱいに切ったときの角度（度）
+  const WHEEL_BACK = 520;        // 離したときに戻る速さ（度／秒）
+  const wheel = $('wheel'), wheelSvg = wheel.firstElementChild;
+  let grip = null, wheelAt = 0;
+  function showWheel() { wheelSvg.style.transform = `rotate(${wheelAt.toFixed(1)}deg)`; wheel.classList.toggle('hit', !!grip); }
+  wheel.addEventListener('pointerdown', e => {
+    if (grip) return;
+    e.preventDefault(); audio();
+    const b = wheel.getBoundingClientRect(), r = b.width / 2, cx = b.left + r, cy = b.top + r;
+    // 真ん中をつかんだときは角度が決まらないので、左右へのずらしで回す
+    grip = { id: e.pointerId, cx, cy, r, x: e.clientX, a: Math.atan2(e.clientY - cy, e.clientX - cx), hub: Math.hypot(e.clientX - cx, e.clientY - cy) < r * 0.4, raw: wheelAt };
+    showWheel();
+  });
+  window.addEventListener('pointermove', e => {
+    if (!grip || e.pointerId !== grip.id) return;
+    const dx = e.clientX - grip.cx, dy = e.clientY - grip.cy;
+    if (grip.hub) grip.raw += (e.clientX - grip.x) / grip.r * 90;
+    else if (Math.hypot(dx, dy) > grip.r * 0.2) {
+      const a = Math.atan2(dy, dx); let d = a - grip.a;
+      if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+      grip.raw += d * 180 / Math.PI; grip.a = a;
+    }
+    grip.x = e.clientX;
+    wheelAt = grip.raw = Math.max(-WHEEL_MAX, Math.min(WHEEL_MAX, grip.raw));   // 切りすぎた分はためず、戻すとすぐ効く
+    showWheel();
+  });
+  for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, e => { if (grip && e.pointerId === grip.id) { grip = null; showWheel(); } });
+  function wheelBack(dt) {
+    if (grip || !wheelAt) return;
+    wheelAt = Math.sign(wheelAt) * Math.max(0, Math.abs(wheelAt) - WHEEL_BACK * dt); showWheel();
+  }
   const pad = $('pad');
   const padKey = e => { const b = document.elementFromPoint(e.clientX, e.clientY); const t = b && b.closest('#pad button'); return t ? t.dataset.key : null; };
   pad.addEventListener('pointerdown', e => { const k = padKey(e); if (!k) return; e.preventDefault(); audio(); held[e.pointerId] = k; lightPad(); });
@@ -1082,6 +1135,7 @@ const RaceDraw = (function () {
   }
   function update(dt) {
     if (state === 'pause' || state === 'result') return;
+    wheelBack(dt);
     if (state === 'count') {
       const b = Math.ceil(count); count -= dt;
       const c = Math.ceil(count);
@@ -1092,6 +1146,7 @@ const RaceDraw = (function () {
       return;
     }
     const input = { left: down('left'), right: down('right'), brake: down('brake'), turbo: down('turbo'), gas: opts.gas === 'auto' || down('gas') };
+    if (wheelAt && !input.left && !input.right) input.aim = wheelAt / WHEEL_MAX;
     S.step(input, dt);
     const ev = S.events.splice(0);
     if (state !== 'title') ev.forEach(handle);
