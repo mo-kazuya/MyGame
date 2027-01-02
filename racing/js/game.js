@@ -75,7 +75,7 @@
     const gear = Math.min(4, Math.floor(v * 5)), rev = v < 0.02 ? 0.12 : 0.45 + (v * 5 - gear) * 0.5 + gear * 0.07;
     set(engine.a.frequency, 45 + rev * 95); set(engine.b.frequency, (45 + rev * 95) * 0.502);
     set(engine.f.frequency, 350 + rev * 700 + (S.me.turbo ? 900 : 0)); set(engine.g.gain, 0.1 + v * 0.05);
-    set(skid.f.frequency, S.offroad ? 260 : 1500); set(skid.g.gain, S.offroad ? Math.min(0.3, v) : S.squeal * 0.12);
+    set(skid.f.frequency, S.offroad ? 260 : S.drift ? 1150 : 1500); set(skid.g.gain, S.offroad ? Math.min(0.3, v) : S.squeal * (S.drift ? 0.17 : 0.12));
   }
   function showSound() { $('sound').classList.toggle('off', muted); }
   function toggleSound() { muted = !muted; store.set('muted', muted ? '1' : '0'); audio(); if (out) out.gain.value = muted ? 0 : 0.5; showSound(); }
@@ -128,7 +128,7 @@
       ${opts.mode === 'time' ? '' : row('level', 'ライバルの強さ')}
       ${isTouch ? `<div class="pair">${row('steer', 'ハンドル操作')}${row('gas', 'アクセル')}</div>` : row('gas', 'アクセル')}
       <button class="go" data-act="start">スタート</button>
-      <p class="keys">${isTouch ? (opts.steer === 'wheel' ? 'ハンドルを指で回す。離すとまっすぐに戻ります' : '◀ ▶ で曲がる。きついカーブの前ではブレーキ') : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>水色の印を通る・前の車の真後ろを走る → ターボ回復</p>
+      <p class="keys">${isTouch ? (opts.steer === 'wheel' ? 'ハンドルを指で回す。離すとまっすぐに戻ります' : '◀ ▶ で曲がる。きついカーブの前ではブレーキ') : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>曲がりながらブレーキをちょんと押す → ドリフト<br>水色の印を通る・前の車の真後ろを走る → ターボ回復</p>
       <a href="../index.html">← ゲーム一覧へ</a>`, {
       set(b) {
         const k = b.dataset.key, v = b.dataset.val; opts[k] = v; store.set('opt.' + k, v);
@@ -278,6 +278,10 @@
       const f = e.kind === 'corner' ? 660 : 784 * Math.pow(2, Math.min(4, n - 1) / 6);
       beep(f, 0.1, 'triangle', 0.25); beep(f * 1.5, 0.2, 'triangle', 0.25, f * 1.5, 0.08);
     }
+    else if (e.type === 'drift') {
+      $('bonus').textContent = `${e.level > 1 ? 'スーパードリフト！' : 'ドリフト！'} ${e.time.toFixed(1)}秒`; $('bonus').className = e.level > 1 ? 'perfect' : ''; bonusUntil = clock + 1.1;
+      beep(300, 0.35, 'sawtooth', 0.12, e.level > 1 ? 1100 : 750);
+    }
     else if (e.type === 'turbo') beep(220, 0.4, 'sawtooth', 0.1, 900);
   }
   function update(dt) {
@@ -312,7 +316,7 @@
     text($('speed'), String(Math.round(S.me.v * RaceSim.KMH)));
     const g = $('gauge'); g.firstElementChild.style.width = `${Math.round(S.gauge * 100)}%`;
     g.classList.toggle('draft', S.draft); g.classList.toggle('on', S.me.turbo); g.classList.toggle('gain', clock < bonusUntil - 0.6);
-    text($('gaugelabel'), S.me.turbo ? 'ターボ！' : S.draft ? 'スリップ！' : 'ターボ');
+    text($('gaugelabel'), S.me.turbo ? 'ターボ！' : S.drift ? 'ドリフト中' : S.draft ? 'スリップ！' : 'ターボ');
     RaceDraw.drawMap(mapG, 200, S);
   }
   let last = 0;

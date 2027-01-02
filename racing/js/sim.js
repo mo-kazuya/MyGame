@@ -33,6 +33,11 @@ const RaceSim = (function () {
   const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
   // よい走りでたまるターボの量（ゲージ全体を 1 とする）
+  // ドリフト。曲がりながらブレーキをちょんと押すと始まり、ハンドルを戻すと終わる
+  //   tap: この秒数より短く押したときだけ始まる
+  //   top: 滑っているあいだの最高速度  slide: 外へ流される強さ（小さいほど曲がれる）  gauge: 1 秒にたまるターボ
+  //   steps: この秒数をこえて滑ると boost 秒の加速がつく
+  const SKID = { tap: 0.28, top: 0.82, slide: 0.76, gauge: 0.13, steps: [0.5, 1.1], boost: [0.45, 0.9] };
   const SOFT = /^(gate|clip|pole)/;     // ぶつかっても止まらない物
   const BONUS = { perfect: 0.2, clip: 0.12, corner: 0.08, combo: 0.03, comboMax: 4 };
 
@@ -65,7 +70,7 @@ const RaceSim = (function () {
     const me = cars[cars.length - 1];
     const S = {
       course, laps, mode, cars, me, auto, time: 0, gauge: mode === 'time' ? 1 : 0.5,
-      draft: false, squeal: 0, offroad: false, crash: 0, touched: 0, combo: 0, clips: 0, lapTimes: [], events: [],
+      draft: false, squeal: 0, offroad: false, crash: 0, touched: 0, combo: 0, clips: 0, drift: 0, driftTime: 0, driftLevel: 0, boost: 0, lapTimes: [], events: [],
     };
     const goal = laps * course.length;
     const ev = (type, data) => S.events.push(Object.assign({ type }, data));
@@ -73,6 +78,30 @@ const RaceSim = (function () {
 
     // 坂：上りはおそく、下りは速くなる（最高速度にかける割合）
     const hill = i => 1 - clamp((course.y[(i + 2) % course.n] - course.y[i]) / (2 * SEG), -0.25, 0.25) * 0.3;
+
+    let slack = 0, held = 0;
+    function endDrift(good) {
+      if (!S.drift) return;
+      if (good && S.driftLevel) { S.boost = SKID.boost[S.driftLevel - 1]; ev('drift', { level: S.driftLevel, time: S.driftTime }); }
+      S.drift = 0; S.driftTime = 0; S.driftLevel = 0;
+    }
+    function updateDrift(input, curve, dt) {
+      // ブレーキを短く押して離すとドリフト。長く押したときは、ふつうの減速
+      const tapped = !input.brake && held > 0 && held < SKID.tap && !input.noDrift;
+      held = input.brake ? held + dt : 0;
+      S.boost = Math.max(0, S.boost - dt);
+      if (!S.drift) {
+        if (tapped && Math.abs(me.steer) > 0.4 && me.v > TOP * 0.45 && !S.offroad && !S.crash) { S.drift = Math.sign(me.steer); slack = 0; ev('slide'); }
+        return;
+      }
+      slack = me.steer * S.drift < 0.1 ? slack + dt : 0;       // 少しのあいだなら、逆に切って向きを整えられる
+      if (S.offroad || S.crash || me.v < TOP * 0.3 || held > 0.45) endDrift(false);   // 踏みつづけたら、ふつうのブレーキに戻る
+      else if (slack > 0.22) endDrift(true);
+      else if (curve * S.drift > 1.2) {                        // まっすぐな道で滑っても、ごほうびはない
+        S.driftTime += dt; S.gauge = Math.min(1, S.gauge + SKID.gauge * dt);
+        S.driftLevel = SKID.steps.filter(t => S.driftTime > t).length;
+      }
+    }
 
     function drivePlayer(input, dt) {
       const c = me, i = at(c.dist), curve = course.curve[i];
@@ -95,11 +124,13 @@ const RaceSim = (function () {
       // 速さ
       S.offroad = Math.abs(c.x) > 1.02;
       let max = top * hill(i) * (c.turbo ? 1.14 : 1) * (S.draft ? 1.03 : 1);
+      if (S.boost) max *= 1.1;
+      if (S.drift) max = Math.min(max, TOP * SKID.top * hill(i) * (c.turbo ? 1.06 : 1));
       if (S.offroad) max *= 0.22;
       c.braking = !!input.brake;
-      if (input.brake) c.v -= BRAKE * dt;
-      else if (c.v > max) c.v = Math.max(max, c.v - (S.offroad ? TOP * 1.1 : TOP * 0.12) * dt);
-      else if (input.gas && S.crash < 0.7) c.v = Math.min(max, c.v + TOP / 2.3 * spec.acc * (c.turbo ? 1.5 : 1) * Math.max(0.06, 1.05 - c.v / max) * dt);
+      if (input.brake) c.v -= BRAKE * (S.drift ? 0.6 : 1) * dt;
+      else if (c.v > max) c.v = Math.max(max, c.v - (S.offroad ? TOP * 1.1 : S.drift ? TOP * 0.3 : TOP * 0.12) * dt);
+      else if (input.gas && S.crash < 0.7) c.v = Math.min(max, c.v + TOP / 2.3 * spec.acc * (c.turbo || S.boost ? 1.5 : 1) * Math.max(0.06, 1.05 - c.v / max) * dt);
       else c.v -= TOP / 6 * dt;
       c.v = Math.max(0, c.v);
 
@@ -107,11 +138,15 @@ const RaceSim = (function () {
       const s = c.v / TOP;
       c.steer = toward(c.steer, (input.right ? 1 : 0) - (input.left ? 1 : 0), dt * 7);
       if (input.aim !== undefined) c.steer = input.aim;
+      updateDrift(input, curve, dt);
       const pull = s * s * curve * DRIFT / spec.grip;
-      c.x += dt * 2 * s * (c.steer - pull);
+      // ドリフト中は内側へ巻きこむ。ハンドルは滑る向きの調整になる（切ると小回り、戻すと大回り）
+      if (S.drift) c.x += dt * 2 * s * (S.drift * 0.55 + c.steer * 0.55 - pull * SKID.slide);
+      else c.x += dt * 2 * s * (c.steer - pull);
       const load = Math.abs(pull) * (c.steer * curve > 0 ? 1 : 0.4);
       S.squeal = S.offroad || s < 0.25 ? 0 : clamp((load - 0.8) * 3, 0, 1) || (input.brake && s > 0.5 ? 0.5 : 0);
-      if (load > 0.9 && !S.offroad) c.v -= TOP * 0.1 * (load - 0.9) * dt * 4;   // すべると少し失速
+      if (S.drift) S.squeal = 1;
+      else if (load > 0.9 && !S.offroad) c.v -= TOP * 0.1 * (load - 0.9) * dt * 4;   // すべると少し失速
       if (Math.abs(c.x) > EDGE) { c.x = clamp(c.x, -EDGE, EDGE); c.v -= c.v * dt; }
       S.crash = Math.max(0, S.crash - dt);
     }
@@ -151,7 +186,7 @@ const RaceSim = (function () {
       }
       const s = me.v / TOP, want = Math.min(me.finish ? TOP * 0.7 : 1e9, myPlan[i]);
       const aim = clamp((goalX - me.x) * 3 + s * s * curve * DRIFT / spec.grip, -1, 1);
-      return { gas: me.v < want, brake: me.v > want * 1.03, aim, turbo: !me.finish && Math.abs(curve) < 1 && S.gauge > (me.turbo ? 0 : 0.6) };
+      return { noDrift: true, gas: me.v < want, brake: me.v > want * 1.03, aim, turbo: !me.finish && Math.abs(curve) < 1 && S.gauge > (me.turbo ? 0 : 0.6) };
     }
 
     function driveRival(c, dt) {
@@ -188,7 +223,7 @@ const RaceSim = (function () {
         const d = f.dist - r.dist, dx = f.x - r.x;
         if (d >= CAR_L || Math.abs(dx) >= CAR_W) continue;
         const mine = f === me || r === me;
-        if (mine) turn.clean = false;
+        if (mine) { turn.clean = false; endDrift(false); }
         if (d > CAR_L * 0.55) {             // 追突
           const hit = r.v - f.v;
           if (hit > 0) {
@@ -213,6 +248,7 @@ const RaceSim = (function () {
           if (SOFT.test(o.kind) || Math.abs(o.x - me.x) > 0.3) continue;
           ev('crash');
           me.v = Math.min(me.v, TOP * 0.05); me.turbo = false; S.crash = 1.6;
+          endDrift(false); S.boost = 0;
           me.x = Math.sign(me.x) * 0.95;
           return;
         }
@@ -238,6 +274,7 @@ const RaceSim = (function () {
         if (c === me && lap > 1) { S.lapTimes.push(t - c.lapStart); }
         c.lap = lap; c.lapStart = lap === 1 ? 0 : t;             // 1 周目はスタートの合図から計る
         if (c.dist >= goal) { c.finish = t; c.lap = laps; }
+        if (c === me && c.finish) { endDrift(false); S.boost = 0; }
         if (c === me) ev(c.finish ? 'goal' : 'lap', { lap: c.lap, time: S.lapTimes[S.lapTimes.length - 1] });
       });
     };
@@ -248,6 +285,6 @@ const RaceSim = (function () {
     }));
     return S;
   }
-  return { TOP, KMH, CAR_W, CARS, LEVELS, RIVALS, POINTS, create };
+  return { TOP, KMH, DRIFT, SKID, CAR_W, CARS, LEVELS, RIVALS, POINTS, create };
 })();
 if (typeof module !== 'undefined') module.exports = RaceSim;

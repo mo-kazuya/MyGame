@@ -9,14 +9,14 @@ const Sim = require('../js/sim.js');
 const DT = 1 / 60;
 function race(opt, drive) {
   const s = Sim.create(opt);
-  let crash = 0, bump = 0; const bonus = { perfect: 0, clip: 0, corner: 0 };
+  let crash = 0, bump = 0, slide = 0, boost = 0; const bonus = { perfect: 0, clip: 0, corner: 0 };
   for (let i = 0; i < 60 * 600 && !s.me.finish; i++) {
     s.step(drive ? drive(s) : {}, DT);
-    for (const e of s.events.splice(0)) { if (e.type === 'crash') crash++; if (e.type === 'bump') bump++; if (e.type === 'bonus') bonus[e.kind]++; }
+    for (const e of s.events.splice(0)) { if (e.type === 'crash') crash++; if (e.type === 'bump') bump++; if (e.type === 'slide') slide++; if (e.type === 'drift') boost++; if (e.type === 'bonus') bonus[e.kind]++; }
     assert(s.gauge >= 0 && s.gauge <= 1, 'ターボの量がおかしい');
     for (const c of s.cars) assert(Number.isFinite(c.dist + c.x + c.v) && c.v >= 0, '車の状態がおかしい');
   }
-  return { s, crash, bump, bonus };
+  return { s, crash, bump, slide, boost, bonus };
 }
 
 for (const def of C.COURSES) {
@@ -46,6 +46,22 @@ for (const def of C.COURSES) {
     const i = Math.floor(((s.me.dist + s.me.v * 0.5) % course.length + course.length) % course.length / C.SEG) % course.n;
     return Object.assign(keys(s, course.curve[i] * 0.08), { brake: (s.me.v / Sim.TOP) ** 2 > 2.9 / Math.abs(course.curve[i] || 0.1), turbo: Math.abs(course.curve[i]) < 1 && s.gauge > 0.5 });
   });
+  // 印をねらって走る人が、きついカーブ（4 以上）・全部のカーブでドリフトしたとき、しないとき
+  const ace = min => { let last = -9; return s => {
+    const i = Math.floor(((s.me.dist % course.length) + course.length) % course.length / C.SEG) % course.n, v = s.me.v / Sim.TOP, curve = course.curve[i];
+    const ahead = course.cornerAt[(i + Math.floor(v * 30)) % course.n], k = course.corners[ahead], pull = v * v * curve * Sim.DRIFT;
+    const use = k && k.curve >= min, goal = k ? k.x * (i > k.apex ? 0.2 : 0.8) : 0;
+    let aim = (goal - s.me.x) * 3 + pull;
+    if (s.drift) aim = ((goal - s.me.x) * 3 + pull * Sim.SKID.slide - s.drift * 0.55) / 0.55;
+    if (s.drift && (!k || i > k.end - 22)) aim = 0;
+    let limit = 9;                         // これから先のカーブを曲がれる速さ
+    for (let j = 0; j < 26; j++) limit = Math.min(limit, Math.sqrt((use ? 1.2 : 0.92) / (Sim.DRIFT * Math.max(0.05, Math.abs(course.curve[(i + j) % course.n])))) + j * 0.012);
+    const tap = use && !s.drift && i < k.end - 40 && Math.abs(curve) > 2 && Math.abs(s.me.steer) > 0.45 && s.time - last > 0.5 && !!(last = s.time);
+    return { gas: true, aim: Math.max(-1, Math.min(1, aim)), brake: tap || (v > limit && !s.drift && Math.abs(curve) < 2) || (!use && v > limit), noDrift: !use };
+  }; };
+  const tries = [99, 4, 2].map(m => race({ course, mode: 'time' }, ace(m)));
+  console.log(`  ドリフト: なし ${tries.map(r => `${r.s.me.finish.toFixed(1)}秒(${r.slide}回 加速${r.boost} 衝突${r.crash})`).join('  きつい所だけ ').replace(/きつい所だけ ([^ ]+ [^ ]+ [^ ]+)$/, '全部 $1')}`);
+  assert(tries[1].boost >= 3, 'ドリフトの加速がつかない');
   for (const [n, r] of [['全開', wild], ['ふつうの人', plain]]) console.log(`  ${n}: normal ${r.s.rank()}位 ${r.s.me.finish.toFixed(1)}秒 衝突${r.crash} 接触${r.bump} 良い走り${Object.values(r.bonus).join('/')}`);
 }
 console.log('OK');

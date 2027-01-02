@@ -224,6 +224,7 @@ const RaceDraw = (function () {
       px = half;
     }
 
+    let yaw = 0;                // ドリフト中の車の向き（-1〜1。なめらかに変える）
     const turnOf = c => Math.round(clamp(c.steer * 2.2, -2, 2));
     function carImage(color, turn, brake, turbo, w) {
       const key = [color, turn, brake, turbo, w].join();
@@ -235,6 +236,7 @@ const RaceDraw = (function () {
       const course = S.course, n = course.n, th = THEMES[course.def.theme], me = S.me, night = course.def.theme === 'city';
       const back = backs[course.def.theme] || (backs[course.def.theme] = makeBack(course.def.theme));
       const prop = props[night] || (props[night] = makeProps(night));
+      yaw += (S.drift - yaw) * 0.16;
       const bump = shake ? Math.round((Math.random() - 0.5) * shake) : 0;
 
       // 空と遠景。進む向きに合わせて横へ流す
@@ -322,18 +324,22 @@ const RaceDraw = (function () {
           if (mine && S.crash > 0.7 && Math.floor(time * 14) % 2) continue;
           const jit = mine && c.v > 1500 && (S.offroad || Math.floor(time * 20) % 5 === 0) ? 1 : 0;
           const iw = mine ? Math.round(w) : 96;
-          blit(carImage(c.color, turnOf(c), c.braking, c.turbo, iw), cx - w / 2, sy + jit, w, w * 0.64, mine ? H : LCLIP[i]);
+          blit(carImage(c.color, mine && Math.abs(yaw) > 0.15 ? Math.round(clamp(c.steer * 1.2 + yaw * 4, -5, 5)) : turnOf(c), c.braking, c.turbo || (mine && S.boost > 0), iw), cx - w / 2, sy + jit, w, w * 0.64, mine ? H : LCLIP[i]);
           if (mine) emit(S, cx, sy, w, th);
         }
       }
       drawPuffs();
-      if (me.turbo) speedLines(time);
+      if (me.turbo || S.boost) speedLines(time);
     }
 
     function emit(S, x, y, w, th) {
       const v = S.me.v / RaceSim.TOP, side = Math.random() < 0.5 ? -1 : 1;
       if (S.paused) return;
-      if (S.offroad && v > 0.08) puffs.push({ x: x + side * w * 0.36, y, vx: side * 12 * Math.random(), vy: -25 * Math.random(), r: w * 0.05, life: 0.5, c: th.ground[0] });
+      if (S.drift) for (const d of [-1, 1]) {      // ドリフトの煙。加速がつくと色が変わる
+        puffs.push({ x: x + d * w * 0.34 - S.drift * w * 0.06, y: y - 1, vx: -S.drift * (30 + Math.random() * 50), vy: -14 - Math.random() * 16, r: w * 0.06, life: 0.5, c: '#e4e4ec' });
+        if (S.driftLevel) puffs.push({ x: x + d * w * 0.34, y: y - 2, vx: (Math.random() - 0.5) * 150 - S.drift * 40, vy: -70 * Math.random(), r: 1.4, life: 0.25, c: S.driftLevel > 1 ? '#ff9c30' : '#50c8ff' });
+      }
+      else if (S.offroad && v > 0.08) puffs.push({ x: x + side * w * 0.36, y, vx: side * 12 * Math.random(), vy: -25 * Math.random(), r: w * 0.05, life: 0.5, c: th.ground[0] });
       else if (S.squeal > 0.15) puffs.push({ x: x + side * w * 0.36, y, vx: -S.me.steer * 25, vy: -10, r: w * 0.05, life: 0.35, c: '#dcdce4' });
       if (S.spark) { S.spark = false; for (let i = 0; i < 14; i++) puffs.push({ x, y: y - w * 0.25, vx: (Math.random() - 0.5) * 220, vy: -120 * Math.random(), r: 1.5, life: 0.4, c: i % 2 ? '#ffe070' : '#ff8c3c' }); }
     }
