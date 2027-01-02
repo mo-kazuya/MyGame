@@ -141,6 +141,9 @@ const RaceDraw = (function () {
       g.lineWidth = 3; g.strokeStyle = '#ff5cb8'; g.strokeRect(6, 6, w - 12, h * 0.64 - 4); g.strokeStyle = '#54e8f4'; g.beginPath(); g.arc(w / 2, h * 0.26, h * 0.13, 0.9, 5.4); g.stroke();
       g.fillStyle = '#ffe070'; for (const [x, y] of [[0.68, 0.16], [0.76, 0.3], [0.3, 0.52], [0.5, 0.56], [0.7, 0.52]]) g.fillRect(w * x, h * y, 5, 5);
     });
+    add('clip', 420, 1000, (g, w, h) => {
+      g.fillStyle = '#f4f4f4'; g.fillRect(w * 0.44, 0, 4, h); poly(g, '#0c5c78', [[w * 0.5, 0], [w, h * 0.17], [w * 0.5, h * 0.36]]); poly(g, '#4ae4ff', [[w * 0.5, 3], [w - 5, h * 0.17], [w * 0.5, h * 0.33]]);
+    });
     add('gate', 5200, 2200, (g, w, h) => {
       g.fillStyle = night ? '#70748c' : '#d8d8e0'; g.fillRect(0, 0, 12, h); g.fillRect(w - 12, 0, 12, h); g.fillStyle = '#1c1c28'; g.fillRect(0, 8, w, h * 0.3);
       const q = 10; for (let y = 0; y < 4; y++) for (let x = 0; x * q < w; x++) { g.fillStyle = (x + y) % 2 ? '#f4f4f4' : '#20202c'; g.fillRect(x * q, 12 + y * q, q, q); }
@@ -247,7 +250,8 @@ const RaceDraw = (function () {
         const y1 = LY[i], y2 = LY[i + 1], yy = Math.max(0, Math.ceil(y2));
         if (yy >= top || y2 >= y1) continue;
         const idx = mod(b0 + i, n), q = Math.floor(idx / 3) % 2, k1 = foc / LZ[i], k2 = foc / LZ[i + 1];
-        const fog = clamp((i - 90) / (AHEAD - 95), 0, 1) ** 1.5, start = idx < 2;
+        const ck = course.corners[course.cornerAt[idx]], clip = ck && Math.abs(idx - ck.apex) <= RaceCourse.CLIP_LEN ? ck : null,
+          fog = clamp((i - 90) / (AHEAD - 95), 0, 1) ** 1.5, start = idx < 2;
         for (let y = yy; y < top; y++) {
           const t = clamp((y - y2) / (y1 - y2), 0, 1), cx = LX[i + 1] + (LX[i] - LX[i + 1]) * t, r = ROAD * (k2 + (k1 - k2) * t);
           g.fillStyle = th.ground[q]; g.fillRect(0, y, W, 1);
@@ -258,6 +262,10 @@ const RaceDraw = (function () {
           const L = Math.round(cx - r), R = Math.round(cx + r), e = Math.max(1, Math.round(r * 0.07));
           g.fillStyle = th.rumble[q]; g.fillRect(L - e, y, R - L + e * 2, 1);
           g.fillStyle = th.road[q]; g.fillRect(L, y, R - L, 1);
+          if (clip) {          // クリップポイントの目印（コーナーの内側）
+            g.fillStyle = (idx - clip.apex) % 2 ? '#1ca8d0' : '#4ae4ff';
+            g.fillRect(Math.round(cx + r * (clip.side > 0 ? 0.68 : -1)), y, Math.max(1, Math.round(r * 0.32)), 1);
+          }
           if (start) { const c = r / 8; for (let j = 0; j < 16; j++) { g.fillStyle = (j + idx + (t > 0.5 ? 1 : 0)) % 2 ? '#f4f4f4' : '#1c1c24'; g.fillRect(Math.round(L + j * c), y, Math.ceil(c), 1); } }
           else if (r > 14) {
             g.fillStyle = th.line; const lw = Math.max(1, Math.round(r * 0.018));

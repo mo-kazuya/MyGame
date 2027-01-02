@@ -53,6 +53,9 @@ body.demo .stat, body.demo #pause, body.demo #map, body.demo #meter { visibility
 #meter .gl { font-size: 12px; margin-top: 2px; }
 #msg { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: 34px; line-height: 1.3; color: #ffd060; text-shadow: 3px 3px 0 #14101c, -1px -1px 0 #14101c; pointer-events: none; white-space: pre-line; }
 #msg.big { font-size: 84px; }
+#bonus { position: absolute; left: 0; right: 0; top: 33%; text-align: center; font-size: 22px; color: #6aecff; text-shadow: 2px 2px 0 #14101c, -1px -1px 0 #14101c; pointer-events: none; }
+#bonus.perfect { color: #ffd060; }
+#gauge.gain { box-shadow: 0 0 0 3px #6aecff; }
 
 /* スマホのボタン */
 #pad { grid-area: pad; display: none; grid-template-columns: 1fr 1fr 1.05fr 1.05fr; grid-template-rows: 58px 58px; gap: 8px; padding: 10px; background: #1c1630; border-top: 2px solid #000; touch-action: none; }
@@ -98,6 +101,7 @@ body.demo #pad { display: none; }
   #wheel { pointer-events: auto; opacity: 0.85; }
   #pad .turbo, body.auto #pad .brake { grid-column: 4 / 6; }
   #pad .brake { grid-column: 4; } #pad .gas { grid-column: 5; }
+  #bonus { top: 27%; font-size: 20px; }
   #msg { top: 12%; } #msg.big { font-size: 64px; }
   #map { width: 88px; height: 88px; }
 }
@@ -159,6 +163,7 @@ body.demo #pad { display: none; }
     <div class="gl" id="gaugelabel">ターボ</div>
   </div>
   <div id="msg"></div>
+  <div id="bonus" aria-live="off"></div>
 </div>
 <div id="pad">
   <div id="wheel" role="img" aria-label="ハンドル">
@@ -235,9 +240,32 @@ const RaceCourse = (function () {
     const course = { def, n, length: n * SEG, curve, y, sprites: Array.from({ length: n }, () => []) };
     course.heading = [0];
     for (let i = 0; i < n; i++) course.heading.push(course.heading[i] + curve[i]);
+    findCorners(course);
     decorate(course);
     course.map = makeMap(course);
     return course;
+  }
+
+  // コーナーと、その内側のクリップポイント。同じ向きに続く区間は 1 つのコーナーとみなす
+  const CLIP_X = 0.84;          // クリップポイントの横位置（内側）
+  const CLIP_LEN = 4;           // 目印の長さ（前後それぞれのセグメント数）
+  function findCorners(c) {
+    c.corners = []; c.cornerAt = new Array(c.n).fill(-1);
+    let pos = 0, last = null;
+    for (const [len, curve] of c.def.parts) {
+      const side = Math.sign(curve);
+      if (Math.abs(curve) < 2) last = null;
+      else {
+        if (last && last.side === side) last.end = pos + len;
+        else c.corners.push(last = { side, start: pos, end: pos + len, curve: 0 });
+        if (Math.abs(curve) > last.curve) { last.curve = Math.abs(curve); last.apex = Math.round(pos + len / 2); }   // いちばんきつい所をねらわせる
+      }
+      pos += len;
+    }
+    c.corners.forEach((k, i) => {
+      k.x = k.side * CLIP_X;
+      c.cornerAt.fill(i, k.start, k.end);
+    });
   }
 
   // 道ばたの物。毎回同じ並びになるよう、乱数の種を固定する
@@ -265,6 +293,7 @@ const RaceCourse = (function () {
         if (i % 120 === 70) put(i, 'neon', rnd() < 0.5 ? -1.9 : 1.9);
       }
     }
+    for (const k of c.corners) put(k.apex, 'clip', k.side * 1.2);
     c.sprites[0] = [{ kind: 'gate', x: 0 }];
   }
 
@@ -283,7 +312,7 @@ const RaceCourse = (function () {
     return out.map(p => [(p[0] - x0 + (m - w) / 2) / m, (p[1] - y0 + (m - h) / 2) / m]);   // 0〜1 の正方形に収める
   }
 
-  return { SEG, ROAD, COURSES, build };
+  return { SEG, ROAD, CLIP_LEN, COURSES, build };
 })();
 if (typeof module !== 'undefined') module.exports = RaceCourse;
 
@@ -323,6 +352,9 @@ const RaceSim = (function () {
   ];
   const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
+  // よい走りでたまるターボの量（ゲージ全体を 1 とする）
+  const BONUS = { perfect: 0.2, clip: 0.12, corner: 0.08, combo: 0.03, comboMax: 4 };
+
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const mod = (a, n) => ((a % n) + n) % n;
   const toward = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
@@ -352,7 +384,7 @@ const RaceSim = (function () {
     const me = cars[cars.length - 1];
     const S = {
       course, laps, mode, cars, me, auto, time: 0, gauge: mode === 'time' ? 1 : 0.5,
-      draft: false, squeal: 0, offroad: false, crash: 0, touched: 0, lapTimes: [], events: [],
+      draft: false, squeal: 0, offroad: false, crash: 0, touched: 0, combo: 0, clips: 0, lapTimes: [], events: [],
     };
     const goal = laps * course.length;
     const ev = (type, data) => S.events.push(Object.assign({ type }, data));
@@ -400,10 +432,35 @@ const RaceSim = (function () {
       S.crash = Math.max(0, S.crash - dt);
     }
 
+    // よい走りの判定。クリップポイントを通る・速くきれいに曲がりきると、ターボがたまる
+    let turn = { k: -1 };
+    function bonus(kind, gain) { S.gauge = clamp(S.gauge + gain, 0, 1); ev('bonus', { kind, gain, combo: S.combo }); }
+    function judge() {
+      const i = at(me.dist), k = course.cornerAt[i], v = me.v / TOP;
+      if (k !== turn.k) {
+        if (turn.k >= 0 && turn.clean && course.corners[turn.k].curve > 2.9 && turn.sum > turn.want * 0.93) bonus('corner', BONUS.corner);
+        turn = { k, clean: true, sum: 0, want: 0, near: 9, done: false };
+      }
+      if (k < 0) return;
+      const c = course.corners[k];
+      if (S.offroad || S.crash) turn.clean = false;
+      turn.sum += me.v; turn.want += Math.min(TOP * spec.top, myPlan[i]);
+      if (Math.abs(i - c.apex) <= C.CLIP_LEN && !S.offroad && v > 0.45) turn.near = Math.min(turn.near, Math.abs(me.x - c.x));
+      if (i > c.apex + C.CLIP_LEN && !turn.done) {
+        turn.done = true;
+        if (turn.near > 0.22) { S.combo = 0; return; }
+        S.combo++; S.clips++;
+        const perfect = turn.near < 0.09;
+        bonus(perfect ? 'perfect' : 'clip', (perfect ? BONUS.perfect : BONUS.clip) + BONUS.combo * Math.min(BONUS.comboMax, S.combo - 1));
+      }
+    }
+
     // 自動運転（タイトル画面のデモ、ゴールのあと、動作テスト）
     function autopilot() {
       const i = at(me.dist), curve = course.curve[i];
       let goalX = clamp(curve * 0.12, -0.5, 0.5);
+      const ck = course.corners[course.cornerAt[(i + Math.floor(me.v / SEG * 0.5)) % course.n]];
+      if (ck) goalX = i <= ck.apex + C.CLIP_LEN ? ck.x : ck.side * 0.2;   // クリップをねらう
       for (const o of cars) {   // 前のおそい車をよける
         const d = o.dist - me.dist;
         if (o !== me && d > 0 && d < 3500 && o.v < me.v + 300 && Math.abs(o.x - goalX) < 0.42) goalX = o.x > 0 ? o.x - 0.5 : o.x + 0.5;
@@ -447,6 +504,7 @@ const RaceSim = (function () {
         const d = f.dist - r.dist, dx = f.x - r.x;
         if (d >= CAR_L || Math.abs(dx) >= CAR_W) continue;
         const mine = f === me || r === me;
+        if (mine) turn.clean = false;
         if (d > CAR_L * 0.55) {             // 追突
           const hit = r.v - f.v;
           if (hit > 0) {
@@ -468,7 +526,7 @@ const RaceSim = (function () {
       if (S.crash || Math.abs(me.x) < 1) return;
       for (let i = Math.floor(from / SEG); i <= Math.floor(to / SEG); i++) {
         for (const o of course.sprites[mod(i, course.n)]) {
-          if (o.kind === 'gate' || Math.abs(o.x - me.x) > 0.3) continue;
+          if (o.kind === 'gate' || o.kind === 'clip' || Math.abs(o.x - me.x) > 0.3) continue;
           ev('crash');
           me.v = Math.min(me.v, TOP * 0.05); me.turbo = false; S.crash = 1.6;
           me.x = Math.sign(me.x) * 0.95;
@@ -486,6 +544,7 @@ const RaceSim = (function () {
       for (const c of cars) c.dist += c.v * dt;
       if (!me.finish) hitRoadside(before[cars.length - 1], me.dist);
       contacts();
+      if (!me.finish) judge();
       cars.forEach((c, i) => {
         const lap = Math.floor(c.dist / course.length) + 1;      // スタート前は 0
         if (lap <= c.lap || c.finish) return;
@@ -654,6 +713,9 @@ const RaceDraw = (function () {
       g.lineWidth = 3; g.strokeStyle = '#ff5cb8'; g.strokeRect(6, 6, w - 12, h * 0.64 - 4); g.strokeStyle = '#54e8f4'; g.beginPath(); g.arc(w / 2, h * 0.26, h * 0.13, 0.9, 5.4); g.stroke();
       g.fillStyle = '#ffe070'; for (const [x, y] of [[0.68, 0.16], [0.76, 0.3], [0.3, 0.52], [0.5, 0.56], [0.7, 0.52]]) g.fillRect(w * x, h * y, 5, 5);
     });
+    add('clip', 420, 1000, (g, w, h) => {
+      g.fillStyle = '#f4f4f4'; g.fillRect(w * 0.44, 0, 4, h); poly(g, '#0c5c78', [[w * 0.5, 0], [w, h * 0.17], [w * 0.5, h * 0.36]]); poly(g, '#4ae4ff', [[w * 0.5, 3], [w - 5, h * 0.17], [w * 0.5, h * 0.33]]);
+    });
     add('gate', 5200, 2200, (g, w, h) => {
       g.fillStyle = night ? '#70748c' : '#d8d8e0'; g.fillRect(0, 0, 12, h); g.fillRect(w - 12, 0, 12, h); g.fillStyle = '#1c1c28'; g.fillRect(0, 8, w, h * 0.3);
       const q = 10; for (let y = 0; y < 4; y++) for (let x = 0; x * q < w; x++) { g.fillStyle = (x + y) % 2 ? '#f4f4f4' : '#20202c'; g.fillRect(x * q, 12 + y * q, q, q); }
@@ -760,7 +822,8 @@ const RaceDraw = (function () {
         const y1 = LY[i], y2 = LY[i + 1], yy = Math.max(0, Math.ceil(y2));
         if (yy >= top || y2 >= y1) continue;
         const idx = mod(b0 + i, n), q = Math.floor(idx / 3) % 2, k1 = foc / LZ[i], k2 = foc / LZ[i + 1];
-        const fog = clamp((i - 90) / (AHEAD - 95), 0, 1) ** 1.5, start = idx < 2;
+        const ck = course.corners[course.cornerAt[idx]], clip = ck && Math.abs(idx - ck.apex) <= RaceCourse.CLIP_LEN ? ck : null,
+          fog = clamp((i - 90) / (AHEAD - 95), 0, 1) ** 1.5, start = idx < 2;
         for (let y = yy; y < top; y++) {
           const t = clamp((y - y2) / (y1 - y2), 0, 1), cx = LX[i + 1] + (LX[i] - LX[i + 1]) * t, r = ROAD * (k2 + (k1 - k2) * t);
           g.fillStyle = th.ground[q]; g.fillRect(0, y, W, 1);
@@ -771,6 +834,10 @@ const RaceDraw = (function () {
           const L = Math.round(cx - r), R = Math.round(cx + r), e = Math.max(1, Math.round(r * 0.07));
           g.fillStyle = th.rumble[q]; g.fillRect(L - e, y, R - L + e * 2, 1);
           g.fillStyle = th.road[q]; g.fillRect(L, y, R - L, 1);
+          if (clip) {          // クリップポイントの目印（コーナーの内側）
+            g.fillStyle = (idx - clip.apex) % 2 ? '#1ca8d0' : '#4ae4ff';
+            g.fillRect(Math.round(cx + r * (clip.side > 0 ? 0.68 : -1)), y, Math.max(1, Math.round(r * 0.32)), 1);
+          }
           if (start) { const c = r / 8; for (let j = 0; j < 16; j++) { g.fillStyle = (j + idx + (t > 0.5 ? 1 : 0)) % 2 ? '#f4f4f4' : '#1c1c24'; g.fillRect(Math.round(L + j * c), y, Math.ceil(c), 1); } }
           else if (r > 14) {
             g.fillStyle = th.line; const lw = Math.max(1, Math.round(r * 0.018));
@@ -951,7 +1018,7 @@ const RaceDraw = (function () {
 
   // ---- 状態 ----
   let state = 'title';          // title / count / race / after（ゴール後） / result / pause
-  let resume = null, S = null, clock = 0, count = 0, after = 0, shake = 0, msgUntil = 0, gp = null, built = {};
+  let resume = null, S = null, clock = 0, count = 0, after = 0, shake = 0, msgUntil = 0, bonusUntil = 0, gp = null, built = {};
   const courseOf = id => built[id] || (built[id] = RaceCourse.build(COURSES[id].def));
   const say = (text, sec = 1.6, big = false) => { msg.textContent = text; msg.classList.toggle('big', big); msgUntil = clock + sec; };
 
@@ -997,7 +1064,7 @@ const RaceDraw = (function () {
       ${opts.mode === 'time' ? '' : row('level', 'ライバルの強さ')}
       ${isTouch ? `<div class="pair">${row('steer', 'ハンドル操作')}${row('gas', 'アクセル')}</div>` : row('gas', 'アクセル')}
       <button class="go" data-act="start">スタート</button>
-      <p class="keys">${isTouch ? (opts.steer === 'wheel' ? 'ハンドルを指で回す。離すとまっすぐに戻ります' : '◀ ▶ で曲がる。きついカーブの前ではブレーキ') : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>前の車のすぐ後ろを走るとターボがたまります</p>
+      <p class="keys">${isTouch ? (opts.steer === 'wheel' ? 'ハンドルを指で回す。離すとまっすぐに戻ります' : '◀ ▶ で曲がる。きついカーブの前ではブレーキ') : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>水色の印を通る・前の車の真後ろを走る → ターボ回復</p>
       <a href="https://mo-kazuya.github.io/MyGame/">← ゲーム一覧へ</a>`, {
       set(b) {
         const k = b.dataset.key, v = b.dataset.val; opts[k] = v; store.set('opt.' + k, v);
@@ -1013,7 +1080,7 @@ const RaceDraw = (function () {
 
   const courseId = () => gp ? RaceCourse.COURSES[gp.round].id : opts.course;
   function begin() {
-    hide(); release(); view.clear();
+    hide(); release(); view.clear(); bonusUntil = 0;
     S = RaceSim.create({ course: courseOf(courseId()), laps: LAPS, car: opts.car, level: opts.level, mode: opts.mode === 'time' ? 'time' : 'race' });
     state = 'count'; count = 4.2; after = 0; shake = 0; setBody();
     say((gp ? `第${gp.round + 1}戦\n` : '') + COURSES[courseId()].name, 1.2);
@@ -1140,6 +1207,13 @@ const RaceDraw = (function () {
       finish();
     } else if (e.type === 'bump') { thud(0.3 + e.power * 0.5); shake = Math.max(shake, 3 + e.power * 5); S.spark = true; }
     else if (e.type === 'crash') { thud(0.9); shake = 12; S.spark = true; }
+    else if (e.type === 'bonus') {
+      const name = { perfect: 'ナイスクリップ！', clip: 'クリップ！', corner: 'ナイスコーナー！' }[e.kind], n = e.kind === 'corner' ? 0 : e.combo;
+      const text = `${name}${n > 1 ? ` ${n}連続` : ''} +${Math.round(e.gain * 100)}%`;
+      $('bonus').textContent = text; $('bonus').className = e.kind; bonusUntil = clock + 1.1;
+      const f = e.kind === 'corner' ? 660 : 784 * Math.pow(2, Math.min(4, n - 1) / 6);
+      beep(f, 0.1, 'triangle', 0.25); beep(f * 1.5, 0.2, 'triangle', 0.25, f * 1.5, 0.08);
+    }
     else if (e.type === 'turbo') beep(220, 0.4, 'sawtooth', 0.1, 900);
   }
   function update(dt) {
@@ -1173,7 +1247,7 @@ const RaceDraw = (function () {
     text($('best'), best ? fmt(best) : '--');
     text($('speed'), String(Math.round(S.me.v * RaceSim.KMH)));
     const g = $('gauge'); g.firstElementChild.style.width = `${Math.round(S.gauge * 100)}%`;
-    g.classList.toggle('draft', S.draft); g.classList.toggle('on', S.me.turbo);
+    g.classList.toggle('draft', S.draft); g.classList.toggle('on', S.me.turbo); g.classList.toggle('gain', clock < bonusUntil - 0.6);
     text($('gaugelabel'), S.me.turbo ? 'ターボ！' : S.draft ? 'スリップ！' : 'ターボ');
     RaceDraw.drawMap(mapG, 200, S);
   }
@@ -1185,6 +1259,7 @@ const RaceDraw = (function () {
     shake = Math.max(0, shake - dt * 24);
     while (dt > 0.0001) { const d = Math.min(dt, 1 / 50); update(d); dt -= d; }
     if (clock > msgUntil && msg.textContent) msg.textContent = '';
+    if (clock > bonusUntil || state === 'title' || state === 'result') text($('bonus'), '');
     S.paused = state === 'pause' || state === 'result';
     view.render(S, clock, shake);
     hud();

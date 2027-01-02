@@ -54,9 +54,32 @@ const RaceCourse = (function () {
     const course = { def, n, length: n * SEG, curve, y, sprites: Array.from({ length: n }, () => []) };
     course.heading = [0];
     for (let i = 0; i < n; i++) course.heading.push(course.heading[i] + curve[i]);
+    findCorners(course);
     decorate(course);
     course.map = makeMap(course);
     return course;
+  }
+
+  // コーナーと、その内側のクリップポイント。同じ向きに続く区間は 1 つのコーナーとみなす
+  const CLIP_X = 0.84;          // クリップポイントの横位置（内側）
+  const CLIP_LEN = 4;           // 目印の長さ（前後それぞれのセグメント数）
+  function findCorners(c) {
+    c.corners = []; c.cornerAt = new Array(c.n).fill(-1);
+    let pos = 0, last = null;
+    for (const [len, curve] of c.def.parts) {
+      const side = Math.sign(curve);
+      if (Math.abs(curve) < 2) last = null;
+      else {
+        if (last && last.side === side) last.end = pos + len;
+        else c.corners.push(last = { side, start: pos, end: pos + len, curve: 0 });
+        if (Math.abs(curve) > last.curve) { last.curve = Math.abs(curve); last.apex = Math.round(pos + len / 2); }   // いちばんきつい所をねらわせる
+      }
+      pos += len;
+    }
+    c.corners.forEach((k, i) => {
+      k.x = k.side * CLIP_X;
+      c.cornerAt.fill(i, k.start, k.end);
+    });
   }
 
   // 道ばたの物。毎回同じ並びになるよう、乱数の種を固定する
@@ -84,6 +107,7 @@ const RaceCourse = (function () {
         if (i % 120 === 70) put(i, 'neon', rnd() < 0.5 ? -1.9 : 1.9);
       }
     }
+    for (const k of c.corners) put(k.apex, 'clip', k.side * 1.2);
     c.sprites[0] = [{ kind: 'gate', x: 0 }];
   }
 
@@ -102,6 +126,6 @@ const RaceCourse = (function () {
     return out.map(p => [(p[0] - x0 + (m - w) / 2) / m, (p[1] - y0 + (m - h) / 2) / m]);   // 0〜1 の正方形に収める
   }
 
-  return { SEG, ROAD, COURSES, build };
+  return { SEG, ROAD, CLIP_LEN, COURSES, build };
 })();
 if (typeof module !== 'undefined') module.exports = RaceCourse;

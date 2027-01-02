@@ -81,7 +81,7 @@
 
   // ---- 状態 ----
   let state = 'title';          // title / count / race / after（ゴール後） / result / pause
-  let resume = null, S = null, clock = 0, count = 0, after = 0, shake = 0, msgUntil = 0, gp = null, built = {};
+  let resume = null, S = null, clock = 0, count = 0, after = 0, shake = 0, msgUntil = 0, bonusUntil = 0, gp = null, built = {};
   const courseOf = id => built[id] || (built[id] = RaceCourse.build(COURSES[id].def));
   const say = (text, sec = 1.6, big = false) => { msg.textContent = text; msg.classList.toggle('big', big); msgUntil = clock + sec; };
 
@@ -127,7 +127,7 @@
       ${opts.mode === 'time' ? '' : row('level', 'ライバルの強さ')}
       ${isTouch ? `<div class="pair">${row('steer', 'ハンドル操作')}${row('gas', 'アクセル')}</div>` : row('gas', 'アクセル')}
       <button class="go" data-act="start">スタート</button>
-      <p class="keys">${isTouch ? (opts.steer === 'wheel' ? 'ハンドルを指で回す。離すとまっすぐに戻ります' : '◀ ▶ で曲がる。きついカーブの前ではブレーキ') : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>前の車のすぐ後ろを走るとターボがたまります</p>
+      <p class="keys">${isTouch ? (opts.steer === 'wheel' ? 'ハンドルを指で回す。離すとまっすぐに戻ります' : '◀ ▶ で曲がる。きついカーブの前ではブレーキ') : '← → ハンドル / ↑ アクセル / ↓ ブレーキ / Space・Shift ターボ / P ポーズ'}<br>水色の印を通る・前の車の真後ろを走る → ターボ回復</p>
       <a href="../index.html">← ゲーム一覧へ</a>`, {
       set(b) {
         const k = b.dataset.key, v = b.dataset.val; opts[k] = v; store.set('opt.' + k, v);
@@ -143,7 +143,7 @@
 
   const courseId = () => gp ? RaceCourse.COURSES[gp.round].id : opts.course;
   function begin() {
-    hide(); release(); view.clear();
+    hide(); release(); view.clear(); bonusUntil = 0;
     S = RaceSim.create({ course: courseOf(courseId()), laps: LAPS, car: opts.car, level: opts.level, mode: opts.mode === 'time' ? 'time' : 'race' });
     state = 'count'; count = 4.2; after = 0; shake = 0; setBody();
     say((gp ? `第${gp.round + 1}戦\n` : '') + COURSES[courseId()].name, 1.2);
@@ -270,6 +270,13 @@
       finish();
     } else if (e.type === 'bump') { thud(0.3 + e.power * 0.5); shake = Math.max(shake, 3 + e.power * 5); S.spark = true; }
     else if (e.type === 'crash') { thud(0.9); shake = 12; S.spark = true; }
+    else if (e.type === 'bonus') {
+      const name = { perfect: 'ナイスクリップ！', clip: 'クリップ！', corner: 'ナイスコーナー！' }[e.kind], n = e.kind === 'corner' ? 0 : e.combo;
+      const text = `${name}${n > 1 ? ` ${n}連続` : ''} +${Math.round(e.gain * 100)}%`;
+      $('bonus').textContent = text; $('bonus').className = e.kind; bonusUntil = clock + 1.1;
+      const f = e.kind === 'corner' ? 660 : 784 * Math.pow(2, Math.min(4, n - 1) / 6);
+      beep(f, 0.1, 'triangle', 0.25); beep(f * 1.5, 0.2, 'triangle', 0.25, f * 1.5, 0.08);
+    }
     else if (e.type === 'turbo') beep(220, 0.4, 'sawtooth', 0.1, 900);
   }
   function update(dt) {
@@ -303,7 +310,7 @@
     text($('best'), best ? fmt(best) : '--');
     text($('speed'), String(Math.round(S.me.v * RaceSim.KMH)));
     const g = $('gauge'); g.firstElementChild.style.width = `${Math.round(S.gauge * 100)}%`;
-    g.classList.toggle('draft', S.draft); g.classList.toggle('on', S.me.turbo);
+    g.classList.toggle('draft', S.draft); g.classList.toggle('on', S.me.turbo); g.classList.toggle('gain', clock < bonusUntil - 0.6);
     text($('gaugelabel'), S.me.turbo ? 'ターボ！' : S.draft ? 'スリップ！' : 'ターボ');
     RaceDraw.drawMap(mapG, 200, S);
   }
@@ -315,6 +322,7 @@
     shake = Math.max(0, shake - dt * 24);
     while (dt > 0.0001) { const d = Math.min(dt, 1 / 50); update(d); dt -= d; }
     if (clock > msgUntil && msg.textContent) msg.textContent = '';
+    if (clock > bonusUntil || state === 'title' || state === 'result') text($('bonus'), '');
     S.paused = state === 'pause' || state === 'result';
     view.render(S, clock, shake);
     hud();

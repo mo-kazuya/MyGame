@@ -32,6 +32,9 @@ const RaceSim = (function () {
   ];
   const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
+  // よい走りでたまるターボの量（ゲージ全体を 1 とする）
+  const BONUS = { perfect: 0.2, clip: 0.12, corner: 0.08, combo: 0.03, comboMax: 4 };
+
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const mod = (a, n) => ((a % n) + n) % n;
   const toward = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
@@ -61,7 +64,7 @@ const RaceSim = (function () {
     const me = cars[cars.length - 1];
     const S = {
       course, laps, mode, cars, me, auto, time: 0, gauge: mode === 'time' ? 1 : 0.5,
-      draft: false, squeal: 0, offroad: false, crash: 0, touched: 0, lapTimes: [], events: [],
+      draft: false, squeal: 0, offroad: false, crash: 0, touched: 0, combo: 0, clips: 0, lapTimes: [], events: [],
     };
     const goal = laps * course.length;
     const ev = (type, data) => S.events.push(Object.assign({ type }, data));
@@ -109,10 +112,35 @@ const RaceSim = (function () {
       S.crash = Math.max(0, S.crash - dt);
     }
 
+    // よい走りの判定。クリップポイントを通る・速くきれいに曲がりきると、ターボがたまる
+    let turn = { k: -1 };
+    function bonus(kind, gain) { S.gauge = clamp(S.gauge + gain, 0, 1); ev('bonus', { kind, gain, combo: S.combo }); }
+    function judge() {
+      const i = at(me.dist), k = course.cornerAt[i], v = me.v / TOP;
+      if (k !== turn.k) {
+        if (turn.k >= 0 && turn.clean && course.corners[turn.k].curve > 2.9 && turn.sum > turn.want * 0.93) bonus('corner', BONUS.corner);
+        turn = { k, clean: true, sum: 0, want: 0, near: 9, done: false };
+      }
+      if (k < 0) return;
+      const c = course.corners[k];
+      if (S.offroad || S.crash) turn.clean = false;
+      turn.sum += me.v; turn.want += Math.min(TOP * spec.top, myPlan[i]);
+      if (Math.abs(i - c.apex) <= C.CLIP_LEN && !S.offroad && v > 0.45) turn.near = Math.min(turn.near, Math.abs(me.x - c.x));
+      if (i > c.apex + C.CLIP_LEN && !turn.done) {
+        turn.done = true;
+        if (turn.near > 0.22) { S.combo = 0; return; }
+        S.combo++; S.clips++;
+        const perfect = turn.near < 0.09;
+        bonus(perfect ? 'perfect' : 'clip', (perfect ? BONUS.perfect : BONUS.clip) + BONUS.combo * Math.min(BONUS.comboMax, S.combo - 1));
+      }
+    }
+
     // 自動運転（タイトル画面のデモ、ゴールのあと、動作テスト）
     function autopilot() {
       const i = at(me.dist), curve = course.curve[i];
       let goalX = clamp(curve * 0.12, -0.5, 0.5);
+      const ck = course.corners[course.cornerAt[(i + Math.floor(me.v / SEG * 0.5)) % course.n]];
+      if (ck) goalX = i <= ck.apex + C.CLIP_LEN ? ck.x : ck.side * 0.2;   // クリップをねらう
       for (const o of cars) {   // 前のおそい車をよける
         const d = o.dist - me.dist;
         if (o !== me && d > 0 && d < 3500 && o.v < me.v + 300 && Math.abs(o.x - goalX) < 0.42) goalX = o.x > 0 ? o.x - 0.5 : o.x + 0.5;
@@ -156,6 +184,7 @@ const RaceSim = (function () {
         const d = f.dist - r.dist, dx = f.x - r.x;
         if (d >= CAR_L || Math.abs(dx) >= CAR_W) continue;
         const mine = f === me || r === me;
+        if (mine) turn.clean = false;
         if (d > CAR_L * 0.55) {             // 追突
           const hit = r.v - f.v;
           if (hit > 0) {
@@ -177,7 +206,7 @@ const RaceSim = (function () {
       if (S.crash || Math.abs(me.x) < 1) return;
       for (let i = Math.floor(from / SEG); i <= Math.floor(to / SEG); i++) {
         for (const o of course.sprites[mod(i, course.n)]) {
-          if (o.kind === 'gate' || Math.abs(o.x - me.x) > 0.3) continue;
+          if (o.kind === 'gate' || o.kind === 'clip' || Math.abs(o.x - me.x) > 0.3) continue;
           ev('crash');
           me.v = Math.min(me.v, TOP * 0.05); me.turbo = false; S.crash = 1.6;
           me.x = Math.sign(me.x) * 0.95;
@@ -195,6 +224,7 @@ const RaceSim = (function () {
       for (const c of cars) c.dist += c.v * dt;
       if (!me.finish) hitRoadside(before[cars.length - 1], me.dist);
       contacts();
+      if (!me.finish) judge();
       cars.forEach((c, i) => {
         const lap = Math.floor(c.dist / course.length) + 1;      // スタート前は 0
         if (lap <= c.lap || c.finish) return;
