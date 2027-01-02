@@ -33,6 +33,7 @@ const RaceSim = (function () {
   const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
   // よい走りでたまるターボの量（ゲージ全体を 1 とする）
+  const SOFT = /^(gate|clip|pole)/;     // ぶつかっても止まらない物
   const BONUS = { perfect: 0.2, clip: 0.12, corner: 0.08, combo: 0.03, comboMax: 4 };
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -70,6 +71,9 @@ const RaceSim = (function () {
     const ev = (type, data) => S.events.push(Object.assign({ type }, data));
     const at = d => Math.floor(mod(d, course.length) / SEG) % course.n;
 
+    // 坂：上りはおそく、下りは速くなる（最高速度にかける割合）
+    const hill = i => 1 - clamp((course.y[(i + 2) % course.n] - course.y[i]) / (2 * SEG), -0.25, 0.25) * 0.3;
+
     function drivePlayer(input, dt) {
       const c = me, i = at(c.dist), curve = course.curve[i];
       if (S.auto || c.finish) input = autopilot();
@@ -90,7 +94,7 @@ const RaceSim = (function () {
 
       // 速さ
       S.offroad = Math.abs(c.x) > 1.02;
-      let max = top * (c.turbo ? 1.14 : 1) * (S.draft ? 1.03 : 1);
+      let max = top * hill(i) * (c.turbo ? 1.14 : 1) * (S.draft ? 1.03 : 1);
       if (S.offroad) max *= 0.22;
       c.braking = !!input.brake;
       if (input.brake) c.v -= BRAKE * dt;
@@ -154,7 +158,7 @@ const RaceSim = (function () {
       const i = at(c.dist), curve = course.curve[i];
       const gap = clamp((c.dist - me.dist) / (SEG * 250), -1, 1);
       const k = c.skill * (1 - gap * lv.band);
-      let want = Math.min(TOP * lv.top * k, plan[i] * lv.corner / 0.95 * k);
+      let want = Math.min(TOP * lv.top * k * hill(i), plan[i] * lv.corner / 0.95 * k);
       let goalX = clamp(c.lane + curve * 0.08, -0.72, 0.72);
       if (c.finish) want = Math.min(want, TOP * 0.6);
       for (const o of cars) {
@@ -206,7 +210,7 @@ const RaceSim = (function () {
       if (S.crash || Math.abs(me.x) < 1) return;
       for (let i = Math.floor(from / SEG); i <= Math.floor(to / SEG); i++) {
         for (const o of course.sprites[mod(i, course.n)]) {
-          if (o.kind === 'gate' || o.kind === 'clip' || Math.abs(o.x - me.x) > 0.3) continue;
+          if (SOFT.test(o.kind) || Math.abs(o.x - me.x) > 0.3) continue;
           ev('crash');
           me.v = Math.min(me.v, TOP * 0.05); me.turbo = false; S.crash = 1.6;
           me.x = Math.sign(me.x) * 0.95;

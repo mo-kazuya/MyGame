@@ -185,10 +185,12 @@ body.demo #pad { display: none; }
 <div id="overlay"></div>
 <script>
 'use strict';
-// コースのデータ。区間 [長さ, 曲がり, 高低差] を並べて 1 周を作る。
+// コースのデータ。区間 [長さ, 曲がり, 高低差, 'blind'] を並べて 1 周を作る。
 //   長さ   … セグメント数（1 セグメント = SEG）
 //   曲がり … + が右、- が左。3 をこえると全開では曲がりきれない
 //   高低差 … その区間で上がる（+）・下がる（-）高さ。1 周の合計は 0 にする
+//   'blind' … 内側に崖や壁が立ち、先が見えないコーナー（省略できる）
+//              上り坂の直後に下りながら曲がる区間を置くと、頂上の先が隠れる
 const RaceCourse = (function () {
   const SEG = 200;              // 1 セグメントの長さ
   const ROAD = 2000;            // 道の幅の半分。車の横位置 x は -1（左はし）〜 1（右はし）
@@ -196,28 +198,31 @@ const RaceCourse = (function () {
   const COURSES = [
     {
       id: 'coast', name: '夕凪コースト', level: 'かんたん', theme: 'coast',
-      desc: 'ゆるいカーブが続く、夕日の海岸線',
+      desc: 'ゆるいカーブとなだらかな丘が続く、夕日の海岸線',
       parts: [
-        [170, 0, 0], [170, 2, 0], [110, 0, 700], [140, 3, 0], [110, 0, -700], [150, -2, 0], [120, 3.6, 500],
-        [230, 0, 0], [170, 2.4, -500], [110, -3, 0], [140, 4, 0], [220, 0, 600], [150, 2, -600], [110, 0, 0],
+        [170, 0, 0], [170, 2, 400], [50, 0, -400], [60, 0, 1000], [140, 3, -1000], [60, 0, 0], [60, 0, 500], [60, 0, -500],
+        [150, -2, 0], [120, 3.6, 900], [80, 0, -900], [80, 0, 700], [70, 0, -700], [170, 2.4, 500], [110, -3, -500],
+        [140, 4, 0], [70, 0, 1300], [75, 0, -1300], [75, 0, 400], [150, 2, -400], [110, 0, 0],
       ],
     },
     {
       id: 'pass', name: 'もみじ峠', level: 'ふつう', theme: 'pass',
-      desc: '上り下りのはげしい山道。坂の向こうのカーブに注意',
+      desc: '上り下りのはげしい山道。頂上の先や崖のかげに、見えないカーブ',
       parts: [
-        [150, 0, 0], [120, 3.4, 900], [90, -3, 900], [110, 4.4, 700], [130, 0, 0], [90, -4, -500], [90, 4, -700],
-        [110, 0, 900], [130, 4.6, 0], [150, 0, -1800], [100, -4.4, 0], [110, 3.5, 600], [90, -2.5, 500],
-        [130, 5, -700], [150, 0, -800], [120, 3.2, 0], [110, 0, 0],
+        [150, 0, 0], [120, 3.4, 900], [90, -3, 900], [110, 4.4, 700], [70, 0, -900], [60, 0, 1300], [90, -4, -1700, 'blind'],
+        [90, 4, -700], [110, 0, 1100], [130, 4.6, 0, 'blind'], [60, 0, 900], [90, 0, -1900], [100, -4.4, -900],
+        [55, 0, 1600], [110, 4.2, -1500, 'blind'], [90, -2.5, 900], [130, 5, -800, 'blind'], [70, 0, -700],
+        [50, 0, 1300], [120, 3.2, -1300], [110, 0, 800],
       ],
     },
     {
       id: 'city', name: '星降るシティ', level: 'むずかしい', theme: 'city',
-      desc: '夜の街をぬける高速道路。直線のあとにきついカーブ',
+      desc: '夜の街をぬける高架道路。坂と壁に隠れた、きついカーブ',
       parts: [
-        [200, 0, 0], [90, 5.6, 0], [120, 0, 600], [80, 5.4, 0], [70, -5.6, -300], [70, 5, -300], [260, 0, 0],
-        [100, 6, 0], [90, -4.5, 700], [90, -3, 0], [150, 0, -700], [90, 6, 0], [60, 0, 0], [80, -5, 500],
-        [90, 5.5, -500], [200, 0, 0], [110, 4.2, 0], [120, 0, 0],
+        [200, 0, 0], [90, 5.6, 0], [60, 0, 1500], [80, 5.4, -1500, 'blind'], [70, -5.6, 0], [70, 5, -300], [70, 0, 0],
+        [60, 0, 1500], [60, 0, -1500], [70, 0, 600], [100, 6, -300, 'blind'], [90, -4.5, 700], [90, -3, 0], [55, 0, 900],
+        [95, 0, -1600], [90, 6, 0, 'blind'], [60, 0, 1400], [80, -5, -1400, 'blind'], [90, 5.5, 0], [70, 0, 900],
+        [60, 0, -900], [70, 0, 0], [110, 4.2, 0], [120, 0, 0],
       ],
     },
   ];
@@ -249,16 +254,18 @@ const RaceCourse = (function () {
   // コーナーと、その内側のクリップポイント。同じ向きに続く区間は 1 つのコーナーとみなす
   const CLIP_X = 0.84;          // クリップポイントの横位置（内側）
   const CLIP_LEN = 4;           // 目印の長さ（前後それぞれのセグメント数）
+  const POLE_GAP = 20;          // 手前のポールの間隔（セグメント数）
   function findCorners(c) {
     c.corners = []; c.cornerAt = new Array(c.n).fill(-1);
     let pos = 0, last = null;
-    for (const [len, curve] of c.def.parts) {
+    for (const [len, curve, , blind] of c.def.parts) {
       const side = Math.sign(curve);
       if (Math.abs(curve) < 2) last = null;
       else {
         if (last && last.side === side) last.end = pos + len;
         else c.corners.push(last = { side, start: pos, end: pos + len, curve: 0 });
-        if (Math.abs(curve) > last.curve) { last.curve = Math.abs(curve); last.apex = Math.round(pos + len / 2); }   // いちばんきつい所をねらわせる
+        if (Math.abs(curve) > last.curve) { last.curve = Math.abs(curve); last.apex = Math.round(pos + len / 2); }
+        if (blind) last.blind = true;   // いちばんきつい所をねらわせる
       }
       pos += len;
     }
@@ -293,7 +300,23 @@ const RaceCourse = (function () {
         if (i % 120 === 70) put(i, 'neon', rnd() < 0.5 ? -1.9 : 1.9);
       }
     }
-    for (const k of c.corners) put(k.apex, 'clip', k.side * 1.2);
+    c.corners.forEach((k, j) => {
+      put(k.apex, 'clip', k.side * 1.2);
+      // コーナーまでの残りを示すポール（3 本線 → 2 本線 → 1 本線）。赤はブレーキが必要なコーナー
+      const before = j ? c.corners[j - 1].apex + 12 : 4, color = k.curve > 3.3 ? 'R' : 'Y';
+      for (let m = 3; m > 0; m--) {
+        const i = k.start - m * POLE_GAP + 8;
+        if (i > before) for (const x of [-1.14, 1.14]) put(i, 'pole' + color + m, x);
+      }
+      if (!k.blind) return;
+      // 見通しの悪いコーナー：内側をふさぎ、手前に注意の看板
+      const wall = theme === 'city' ? 'wall' : 'cliff';
+      for (let i = k.start - 6; i < k.end - 6; i++) {
+        c.sprites[i] = c.sprites[i].filter(o => Math.sign(o.x) !== k.side || o.kind === 'clip' || o.kind.startsWith('pole'));
+        if (i % 3 === 0) put(i, wall, k.side * 1.78);
+      }
+      put(Math.max(before, k.start - 3 * POLE_GAP - 6), 'warn', -k.side * 1.35);
+    });
     c.sprites[0] = [{ kind: 'gate', x: 0 }];
   }
 
@@ -353,6 +376,7 @@ const RaceSim = (function () {
   const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
   // よい走りでたまるターボの量（ゲージ全体を 1 とする）
+  const SOFT = /^(gate|clip|pole)/;     // ぶつかっても止まらない物
   const BONUS = { perfect: 0.2, clip: 0.12, corner: 0.08, combo: 0.03, comboMax: 4 };
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -390,6 +414,9 @@ const RaceSim = (function () {
     const ev = (type, data) => S.events.push(Object.assign({ type }, data));
     const at = d => Math.floor(mod(d, course.length) / SEG) % course.n;
 
+    // 坂：上りはおそく、下りは速くなる（最高速度にかける割合）
+    const hill = i => 1 - clamp((course.y[(i + 2) % course.n] - course.y[i]) / (2 * SEG), -0.25, 0.25) * 0.3;
+
     function drivePlayer(input, dt) {
       const c = me, i = at(c.dist), curve = course.curve[i];
       if (S.auto || c.finish) input = autopilot();
@@ -410,7 +437,7 @@ const RaceSim = (function () {
 
       // 速さ
       S.offroad = Math.abs(c.x) > 1.02;
-      let max = top * (c.turbo ? 1.14 : 1) * (S.draft ? 1.03 : 1);
+      let max = top * hill(i) * (c.turbo ? 1.14 : 1) * (S.draft ? 1.03 : 1);
       if (S.offroad) max *= 0.22;
       c.braking = !!input.brake;
       if (input.brake) c.v -= BRAKE * dt;
@@ -474,7 +501,7 @@ const RaceSim = (function () {
       const i = at(c.dist), curve = course.curve[i];
       const gap = clamp((c.dist - me.dist) / (SEG * 250), -1, 1);
       const k = c.skill * (1 - gap * lv.band);
-      let want = Math.min(TOP * lv.top * k, plan[i] * lv.corner / 0.95 * k);
+      let want = Math.min(TOP * lv.top * k * hill(i), plan[i] * lv.corner / 0.95 * k);
       let goalX = clamp(c.lane + curve * 0.08, -0.72, 0.72);
       if (c.finish) want = Math.min(want, TOP * 0.6);
       for (const o of cars) {
@@ -526,7 +553,7 @@ const RaceSim = (function () {
       if (S.crash || Math.abs(me.x) < 1) return;
       for (let i = Math.floor(from / SEG); i <= Math.floor(to / SEG); i++) {
         for (const o of course.sprites[mod(i, course.n)]) {
-          if (o.kind === 'gate' || o.kind === 'clip' || Math.abs(o.x - me.x) > 0.3) continue;
+          if (SOFT.test(o.kind) || Math.abs(o.x - me.x) > 0.3) continue;
           ev('crash');
           me.v = Math.min(me.v, TOP * 0.05); me.turbo = false; S.crash = 1.6;
           me.x = Math.sign(me.x) * 0.95;
@@ -715,6 +742,23 @@ const RaceDraw = (function () {
     });
     add('clip', 420, 1000, (g, w, h) => {
       g.fillStyle = '#f4f4f4'; g.fillRect(w * 0.44, 0, 4, h); poly(g, '#0c5c78', [[w * 0.5, 0], [w, h * 0.17], [w * 0.5, h * 0.36]]); poly(g, '#4ae4ff', [[w * 0.5, 3], [w - 5, h * 0.17], [w * 0.5, h * 0.33]]);
+    });
+    for (const [c, color] of [['R', '#e83428'], ['Y', '#f8c020']]) for (let m = 1; m <= 3; m++) add('pole' + c + m, 250, 1150, (g, w, h) => {
+      g.fillStyle = '#14101c'; g.fillRect(w * 0.1, 0, w * 0.8, h); g.fillStyle = '#f8f4ec'; g.fillRect(w * 0.2, 2, w * 0.6, h - 2);
+      g.fillStyle = color; g.fillRect(w * 0.2, h * 0.8, w * 0.6, h * 0.2); for (let i = 0; i < m; i++) g.fillRect(w * 0.2, h * (0.07 + i * 0.23), w * 0.6, h * 0.15);
+    });
+    add('warn', 760, 1150, (g, w, h) => {
+      g.fillStyle = '#50505c'; g.fillRect(w * 0.46, h * 0.5, 5, h * 0.5); poly(g, '#14101c', [[w / 2, 0], [w, h * 0.6], [0, h * 0.6]]); poly(g, '#f8c020', [[w / 2, 6], [w - 6, h * 0.57], [6, h * 0.57]]);
+      g.fillStyle = '#14101c'; g.fillRect(w * 0.45, h * 0.2, w * 0.1, h * 0.2); g.fillRect(w * 0.45, h * 0.44, w * 0.1, h * 0.06);
+    });
+    add('cliff', 1500, 2300, (g, w, h) => {
+      poly(g, '#5c4c44', [[0, h], [w * 0.04, h * 0.3], [w * 0.2, h * 0.08], [w * 0.55, 0], [w * 0.88, h * 0.1], [w, h * 0.35], [w, h]]);
+      for (let i = 0; i < 26; i++) { const x = w * (0.06 + rnd() * 0.76), y = h * (0.18 + rnd() * 0.74), q = 6 + rnd() * 14; poly(g, i % 2 ? '#7c685a' : '#4a3c38', [[x, y], [x + q, y - 4], [x + q * 1.2, y + q * 0.5], [x + 3, y + q * 0.6]]); }
+      for (const [x, y, r] of [[0.2, 0.1, 13], [0.42, 0.05, 15], [0.68, 0.06, 15], [0.88, 0.14, 11]]) { disc(g, '#8c3820', w * x, h * y + 4, r, r * 0.7); disc(g, '#d86c2c', w * x - 2, h * y + 1, r * 0.75, r * 0.5); }
+    });
+    add('wall', 1500, 1900, (g, w, h) => {
+      g.fillStyle = '#20243c'; g.fillRect(0, 0, w, h); g.fillStyle = '#343a5c'; g.fillRect(0, 0, w, h * 0.06); for (let x = 0; x < w; x += 19) { g.fillStyle = '#2a3050'; g.fillRect(x + 2, h * 0.1, 15, h * 0.86); g.fillStyle = '#3c4470'; g.fillRect(x + 2, h * 0.1, 2, h * 0.86); }
+      g.fillStyle = '#ffb840'; g.fillRect(0, h * 0.72, w, 5);
     });
     add('gate', 5200, 2200, (g, w, h) => {
       g.fillStyle = night ? '#70748c' : '#d8d8e0'; g.fillRect(0, 0, 12, h); g.fillRect(w - 12, 0, 12, h); g.fillStyle = '#1c1c28'; g.fillRect(0, 8, w, h * 0.3);
@@ -949,11 +993,12 @@ const RaceDraw = (function () {
     get(k, d) { try { const v = localStorage.getItem('racing.' + k); return v === null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('racing.' + k, String(v)); } catch (e) { /* 保存できなくても遊べる */ } },
   };
-  const record = (kind, id) => { const v = +store.get(`${kind}.${id}`, 0); return v > 0 ? v : 0; };
+  const REV = 2;                 // コースの形を変えたら上げる（前のコースの記録とまざらないように）
+  const record = (kind, id) => { const v = +store.get(`${kind}${REV}.${id}`, 0); return v > 0 ? v : 0; };
   function saveRecord(kind, id, t) {      // 新記録なら true
     const old = record(kind, id);
     if (old && old <= t) return false;
-    store.set(`${kind}.${id}`, t.toFixed(3));
+    store.set(`${kind}${REV}.${id}`, t.toFixed(3));
     return true;
   }
   const MODES = { race: { name: '1レース' }, gp: { name: 'グランプリ', sub: '3戦の合計点' }, time: { name: 'タイムアタック', sub: 'ひとりで走る' } };

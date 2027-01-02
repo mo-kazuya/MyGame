@@ -144,6 +144,23 @@ const RaceDraw = (function () {
     add('clip', 420, 1000, (g, w, h) => {
       g.fillStyle = '#f4f4f4'; g.fillRect(w * 0.44, 0, 4, h); poly(g, '#0c5c78', [[w * 0.5, 0], [w, h * 0.17], [w * 0.5, h * 0.36]]); poly(g, '#4ae4ff', [[w * 0.5, 3], [w - 5, h * 0.17], [w * 0.5, h * 0.33]]);
     });
+    for (const [c, color] of [['R', '#e83428'], ['Y', '#f8c020']]) for (let m = 1; m <= 3; m++) add('pole' + c + m, 250, 1150, (g, w, h) => {
+      g.fillStyle = '#14101c'; g.fillRect(w * 0.1, 0, w * 0.8, h); g.fillStyle = '#f8f4ec'; g.fillRect(w * 0.2, 2, w * 0.6, h - 2);
+      g.fillStyle = color; g.fillRect(w * 0.2, h * 0.8, w * 0.6, h * 0.2); for (let i = 0; i < m; i++) g.fillRect(w * 0.2, h * (0.07 + i * 0.23), w * 0.6, h * 0.15);
+    });
+    add('warn', 760, 1150, (g, w, h) => {
+      g.fillStyle = '#50505c'; g.fillRect(w * 0.46, h * 0.5, 5, h * 0.5); poly(g, '#14101c', [[w / 2, 0], [w, h * 0.6], [0, h * 0.6]]); poly(g, '#f8c020', [[w / 2, 6], [w - 6, h * 0.57], [6, h * 0.57]]);
+      g.fillStyle = '#14101c'; g.fillRect(w * 0.45, h * 0.2, w * 0.1, h * 0.2); g.fillRect(w * 0.45, h * 0.44, w * 0.1, h * 0.06);
+    });
+    add('cliff', 1500, 2300, (g, w, h) => {
+      poly(g, '#5c4c44', [[0, h], [w * 0.04, h * 0.3], [w * 0.2, h * 0.08], [w * 0.55, 0], [w * 0.88, h * 0.1], [w, h * 0.35], [w, h]]);
+      for (let i = 0; i < 26; i++) { const x = w * (0.06 + rnd() * 0.76), y = h * (0.18 + rnd() * 0.74), q = 6 + rnd() * 14; poly(g, i % 2 ? '#7c685a' : '#4a3c38', [[x, y], [x + q, y - 4], [x + q * 1.2, y + q * 0.5], [x + 3, y + q * 0.6]]); }
+      for (const [x, y, r] of [[0.2, 0.1, 13], [0.42, 0.05, 15], [0.68, 0.06, 15], [0.88, 0.14, 11]]) { disc(g, '#8c3820', w * x, h * y + 4, r, r * 0.7); disc(g, '#d86c2c', w * x - 2, h * y + 1, r * 0.75, r * 0.5); }
+    });
+    add('wall', 1500, 1900, (g, w, h) => {
+      g.fillStyle = '#20243c'; g.fillRect(0, 0, w, h); g.fillStyle = '#343a5c'; g.fillRect(0, 0, w, h * 0.06); for (let x = 0; x < w; x += 19) { g.fillStyle = '#2a3050'; g.fillRect(x + 2, h * 0.1, 15, h * 0.86); g.fillStyle = '#3c4470'; g.fillRect(x + 2, h * 0.1, 2, h * 0.86); }
+      g.fillStyle = '#ffb840'; g.fillRect(0, h * 0.72, w, 5);
+    });
     add('gate', 5200, 2200, (g, w, h) => {
       g.fillStyle = night ? '#70748c' : '#d8d8e0'; g.fillRect(0, 0, 12, h); g.fillRect(w - 12, 0, 12, h); g.fillStyle = '#1c1c28'; g.fillRect(0, 8, w, h * 0.3);
       const q = 10; for (let y = 0; y < 4; y++) for (let x = 0; x * q < w; x++) { g.fillStyle = (x + y) % 2 ? '#f4f4f4' : '#20202c'; g.fillRect(x * q, 12 + y * q, q, q); }

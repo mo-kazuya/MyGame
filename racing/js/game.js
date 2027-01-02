@@ -12,11 +12,12 @@
     get(k, d) { try { const v = localStorage.getItem('racing.' + k); return v === null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('racing.' + k, String(v)); } catch (e) { /* 保存できなくても遊べる */ } },
   };
-  const record = (kind, id) => { const v = +store.get(`${kind}.${id}`, 0); return v > 0 ? v : 0; };
+  const REV = 2;                 // コースの形を変えたら上げる（前のコースの記録とまざらないように）
+  const record = (kind, id) => { const v = +store.get(`${kind}${REV}.${id}`, 0); return v > 0 ? v : 0; };
   function saveRecord(kind, id, t) {      // 新記録なら true
     const old = record(kind, id);
     if (old && old <= t) return false;
-    store.set(`${kind}.${id}`, t.toFixed(3));
+    store.set(`${kind}${REV}.${id}`, t.toFixed(3));
     return true;
   }
   const MODES = { race: { name: '1レース' }, gp: { name: 'グランプリ', sub: '3戦の合計点' }, time: { name: 'タイムアタック', sub: 'ひとりで走る' } };
